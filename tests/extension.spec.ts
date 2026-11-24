@@ -428,6 +428,7 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
   await page.getByRole('button', { name: 'Cancel editing' }).click()
   await expect(newGroup).toHaveCount(0)
   await openSettings()
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click()
   await page.getByLabel('Language', { exact: true }).selectOption('ru')
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
   await page.getByRole('combobox', { name: 'Поиск по рабочему пространству' }).focus()
