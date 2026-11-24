@@ -84,6 +84,21 @@ test('legacy Quick Links migrate into profile favorites without URL duplicates',
   assert.equal('quickLinks' in (restored.profiles[0] as any), false)
 })
 
+test('layout mode changes preserve explicit ordering and free positions', () => {
+  const deck = structuredClone(defaults())
+  const profile = deck.profiles[0]
+  profile.tiles[0].pos = { x: 3, y: 5, w: 4, h: 2 }
+  profile.groups[0].pos = { x: 2, y: 9, w: 8, h: 5 }
+  const before = { tiles: profile.tiles.map((tile) => tile.pos), groups: profile.groups.map((group) => group.pos) }
+  const tileOrder = profile.tiles.map((tile) => tile.id)
+  const groupOrder = profile.groups.map((group) => group.id)
+  for (const layout of ['grid', 'list', 'free', 'compact'] as const) profile.layout = layout
+  assert.deepEqual(profile.tiles.map((tile) => tile.pos), before.tiles)
+  assert.deepEqual(profile.groups.map((group) => group.pos), before.groups)
+  assert.deepEqual(profile.tiles.map((tile) => tile.id), tileOrder)
+  assert.deepEqual(profile.groups.map((group) => group.id), groupOrder)
+})
+
 test('nightTab shape, order, local images and unsupported URLs', () => {
   const old = {
     nightTab: true,

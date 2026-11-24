@@ -113,7 +113,9 @@ test('notes, independent panels, user images, backups and browser restart/update
     .fill('uniquely searchable')
   await expect(page.getByRole('option', { name: /Research/ })).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
+  const calendarToggle = page.getByRole('button', { name: 'Calendar', exact: true })
+  if ((await calendarToggle.getAttribute('aria-pressed')) === 'true') await calendarToggle.click()
+  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
   await expect(
     page.getByRole('complementary', { name: 'Calendar' }),
@@ -124,6 +126,8 @@ test('notes, independent panels, user images, backups and browser restart/update
   )
   await menuAction('Show panels')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
+  await calendarToggle.click()
+  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'true')
   await menuAction('Edit tiles'); await page.getByRole('button', { name: '+ Tile' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Offline image')
   await page.getByLabel('URL', { exact: true }).fill('https://example.org/')
@@ -919,6 +923,7 @@ test('search source picker, text scopes, all profiles and repeatable help tour',
 
 test('profile sizing and panel visibility persist independently across reloads', async () => {
   await page.getByRole('button', { name: 'Skip setup' }).click()
+  await expect(page.getByText('Quick Links', { exact: true })).toHaveCount(0)
   const profilePicker = page.getByRole('combobox', { name: 'Profile' })
   await profilePicker.selectOption('work')
   await openSettings()
