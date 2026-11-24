@@ -16,7 +16,9 @@ jobs:
       - run: npm run package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - uses: actions/upload-artifact@v4
+      - name: Upload ZIP when artifact storage is available
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: TabDeck
           path: |
