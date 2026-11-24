@@ -25,7 +25,12 @@ import {
 } from './model'
 import { localImageRefs, visualOf } from './appearance'
 import { readDeck, watchDeck, mutateDeck, extension } from './storage'
-import { readCalendar, calendarEntries, type Entry } from './calendar'
+import {
+  readCalendar,
+  calendarEntries,
+  blankGoogle,
+  type Entry,
+} from './calendar'
 import { birthdayDate, difference, localDay, plus } from './dates'
 import { Lang, Modal, useText } from './ui'
 import { Settings, panelName, themeColors } from './settings'
@@ -34,7 +39,8 @@ import { Bookmarks, flatten, useBookmarks } from './bookmarks'
 import { Search } from './search'
 import { Agenda, CalendarView, Today } from './calendar-ui'
 import { GroupEditor, NoteEditor, TileEditor } from './editor'
-import { TransferUI } from './transfer-ui'
+import type { Format } from './import-source'
+import { QuickAdd, TabSet } from './everyday'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -47,9 +53,15 @@ const upsert = <T extends { id: string }>(items: T[], value: T) => {
   if (index < 0) items.push(value)
   else items[index] = value
 }
+const TransferUI = lazy(() =>
+  import('./transfer-ui').then((module) => ({ default: module.TransferUI })),
+)
 const AppearanceEditor = lazy(() => import('./appearance-editor'))
 type Dialog =
-  | { kind: 'settings' | 'transfer' | 'profiles' }
+  | { kind: 'settings' | 'profiles' }
+  | { kind: 'transfer'; initial?: Format }
+  | { kind: 'quick'; tile: Tile }
+  | { kind: 'tab-set'; group: Group }
   | { kind: 'calendar'; date?: string; forceDay?: boolean }
   | { kind: 'event'; entry: Entry }
   | { kind: 'tile' | 'appearance'; tile: Tile }
@@ -94,6 +106,9 @@ function App() {
 }
 function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const t = useText()
+  const [onboarding, setOnboarding] = useState(false)
+  const [undoTile, setUndoTile] = useState<() => void>()
+  const [undoMove, setUndoMove] = useState<() => void>()
   const [undoAppearance, setUndoAppearance] = useState<{
     profileId: string
     tiles: Tile[]
@@ -108,7 +123,11 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const [systemDark, setSystemDark] = useState(
     matchMedia('(prefers-color-scheme: dark)').matches,
   )
-  const [data, setData] = useState<Awaited<ReturnType<typeof readCalendar>>>()
+  const [data, setData] = useState<Awaited<ReturnType<typeof readCalendar>>>({
+    google: blankGoogle,
+    holidays: {},
+    ics: [],
+  })
   const working = draft?.data ?? deck
   const profile = profileOf(working)
   const pref = working.preferences
@@ -128,12 +147,64 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const links = flatten(bookmarks.tree)
   const close = () => setDialog(undefined)
   useEffect(() => {
+    if (extension && !side && !calendarPage)
+      void chrome.storage.local
+        .get('onboarding')
+        .then((x) => setOnboarding(x.onboarding === true))
+  }, [])
+  const finishOnboarding = () => {
+    setOnboarding(false)
+    if (extension) void chrome.storage.local.set({ onboarding: false })
+  }
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      const mode = deck.preferences.pinnedShortcut ?? 'off'
+      if (
+        mode === 'off' ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey !== (mode === 'alt') ||
+        event.shiftKey !== (mode === 'shift') ||
+        !/^Digit[1-9]$/.test(event.code)
+      )
+        return
+      if (
+        document.querySelector('dialog[open]') ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest('input,textarea,select,[contenteditable]'))
+      )
+        return
+      const tile = profileOf(deck).tiles.filter((tile) => tile.favorite)[
+        Number(event.code.slice(-1)) - 1
+      ]
+      if (!tile) return
+      event.preventDefault()
+      document
+        .querySelector<HTMLButtonElement>(
+          `[data-tile-id="${CSS.escape(tile.id)}"]`,
+        )
+        ?.focus()
+    }
+    addEventListener('keydown', shortcut)
+    return () => removeEventListener('keydown', shortcut)
+  }, [deck])
+  useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const resize = () => setWidth(innerWidth)
     const scheme = () => setSystemDark(media.matches)
     addEventListener('resize', resize)
     media.addEventListener('change', scheme)
-    const interval = setInterval(() => setNow(new Date()), 1000)
+    const interval = setInterval(
+      () =>
+        setNow((previous) => {
+          const current = Date.now()
+          return Math.floor(+previous / 60000) === Math.floor(current / 60000)
+            ? previous
+            : new Date(current)
+        }),
+      1000,
+    )
     return () => {
       removeEventListener('resize', resize)
       media.removeEventListener('change', scheme)
@@ -164,7 +235,6 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
       if (extension) chrome.storage.onChanged.removeListener(changed)
     }
   }, [fail])
-  if (!data) return <main className="loading">TabDeck</main>
   const update = (change: (d: Deck) => void, checkpoint = false) => {
     if (draft) {
       setDraft((current) => {
@@ -248,6 +318,11 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     const tile = newTile(title, url, profile.tiles.length)
     setDialog({ kind: 'tile', tile })
   }
+  const quick = (title = '', url = '') =>
+    setDialog({
+      kind: 'quick',
+      tile: newTile(title, url, profile.tiles.length),
+    })
   const openCalendar = (date?: string, forceDay = false) => {
     if (pref.calendarTab && !calendarPage)
       window.open(
@@ -293,6 +368,18 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
         ]
   const style = {
     '--bg': bg,
+    '--theme-line': profile.theme.surface?.border,
+    '--theme-shadow': profile.theme.surface?.shadow
+      ? '0 12px 30px #0006'
+      : undefined,
+    '--theme-padding':
+      profile.theme.surface?.padding === undefined
+        ? undefined
+        : profile.theme.surface.padding + 'px',
+    '--theme-opacity':
+      profile.theme.surface?.opacity === undefined
+        ? undefined
+        : profile.theme.surface.opacity / 100,
     '--ink': ink,
     '--accent': accent,
     colorScheme:
@@ -393,8 +480,17 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     )
   }
   const actions = [
+    ...(['dark', 'light', 'system', 'neon', 'graphite', 'paper'] as const).map(
+      (mode) => ({
+        label: t('Switch theme', 'Сменить тему') + ' · ' + mode,
+        run: () =>
+          updateProfile((p) => {
+            p.theme.mode = mode
+          }),
+      }),
+    ),
     { label: t('New note', 'Новая заметка'), run: () => newNote() },
-    { label: t('Add tile', 'Добавить плитку'), run: () => addTile() },
+    { label: t('Add tile', 'Добавить плитку'), run: () => quick() },
     {
       label: t('Calendar today', 'Календарь на сегодня'),
       run: () => openCalendar(day, true),
@@ -418,7 +514,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
       const page = (await chrome.runtime.sendMessage('active-page')) as
         { title?: string; url?: string } | undefined
       if (!page?.url || !safeURL(page.url)) {
-        addTile()
+        quick()
         setMessage(
           t(
             'Open the side panel on a web page to capture its URL.',
@@ -427,7 +523,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
         )
         return
       }
-      addTile(page.title ?? page.url, page.url)
+      quick(page.title ?? page.url, page.url)
     } catch (e) {
       fail(e)
     }
@@ -564,14 +660,19 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   {t('Save page', 'Сохранить страницу')}
                 </button>
               )}
-              <button className="primary" onClick={() => addTile()}>
-                + {t('Tile', 'Плитка')}
+              <button className="primary" onClick={() => quick()}>
+                {t('Add site', 'Добавить сайт')}
               </button>
+              <button onClick={() => addTile()}>+ {t('Tile', 'Плитка')}</button>
               <button
                 onClick={() =>
                   draft
-                    ? (setUndoAppearance(undefined), setDraft(undefined))
-                    : setDraft({ base: deck, data: structuredClone(deck) })
+                    ? (setUndoAppearance(undefined),
+                      setUndoMove(undefined),
+                      setUndoTile(undefined),
+                      setDraft(undefined))
+                    : (finishOnboarding(),
+                      setDraft({ base: deck, data: structuredClone(deck) }))
                 }
               >
                 {draft
@@ -633,6 +734,8 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                           setDeck(d)
                           setDraft(undefined)
                           setUndoAppearance(undefined)
+                          setUndoMove(undefined)
+                          setUndoTile(undefined)
                         })
                         .catch(fail)
                     }
@@ -661,6 +764,73 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           <div className="workspace-body">
             {!compact && renderPanels('left')}
             <div className="workspace-main">
+              {onboarding && (
+                <section className="panel stack welcome">
+                  <h2>
+                    {t('Get started with TabDeck', 'Начало работы с TabDeck')}
+                  </h2>
+                  <div className="button-row">
+                    {(
+                      [
+                        [
+                          t(
+                            'Move from another extension',
+                            'Перенести из другого расширения',
+                          ),
+                          'auto',
+                        ],
+                        [
+                          t(
+                            'Import browser bookmarks',
+                            'Импортировать закладки браузера',
+                          ),
+                          'Chrome',
+                        ],
+                        [t('Restore TabDeck', 'Восстановить TabDeck'), 'ZIP'],
+                      ] as const
+                    ).map(([label, initial]) => (
+                      <button
+                        key={initial}
+                        onClick={() => {
+                          finishOnboarding()
+                          setDialog({ kind: 'transfer', initial })
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <button className="primary" onClick={finishOnboarding}>
+                      {t(
+                        'Start with a ready layout',
+                        'Начать с готовой раскладки',
+                      )}
+                    </button>
+                    <button onClick={finishOnboarding}>
+                      {t('Skip setup', 'Пропустить настройку')}
+                    </button>
+                  </div>
+                </section>
+              )}
+              {undoTile && (
+                <button
+                  onClick={() => {
+                    undoTile()
+                    setUndoTile(undefined)
+                  }}
+                >
+                  {t('Undo tile removal', 'Отменить удаление плитки')}
+                </button>
+              )}
+              {draft && undoMove && (
+                <button
+                  onClick={() => {
+                    undoMove()
+                    setUndoMove(undefined)
+                  }}
+                >
+                  {t('Undo move', 'Отменить перемещение')}
+                </button>
+              )}
               <Workspace
                 profile={profile}
                 edit={!!draft}
@@ -671,6 +841,41 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                 editGroup={(group) => setDialog({ kind: 'group', group })}
                 note={openNote}
                 editTile={(tile) => setDialog({ kind: 'tile', tile })}
+                openSet={(group) => setDialog({ kind: 'tab-set', group })}
+                move={(change) => {
+                  const before = structuredClone(profile)
+                  setUndoMove(
+                    () => () =>
+                      updateProfile((p) => {
+                        const restore = <
+                          T extends { id: string; pos: Tile['pos'] },
+                        >(
+                          items: T[],
+                          old: T[],
+                        ) =>
+                          items
+                            .map((item) => {
+                              const previous = old.find((x) => x.id === item.id)
+                              return previous
+                                ? { ...item, pos: previous.pos }
+                                : item
+                            })
+                            .sort((a, b) => {
+                              const order = (item: T) => {
+                                const n = old.findIndex((x) => x.id === item.id)
+                                return n < 0 ? Infinity : n
+                              }
+                              return order(a) - order(b)
+                            })
+                        p.tiles = restore(p.tiles, before.tiles).map((tile) => {
+                          const old = before.tiles.find((x) => x.id === tile.id)
+                          return old ? { ...tile, group: old.group } : tile
+                        })
+                        p.groups = restore(p.groups, before.groups)
+                      }),
+                  )
+                  updateProfile(change)
+                }}
                 editAppearance={(tile) =>
                   setDialog({ kind: 'appearance', tile })
                 }
@@ -681,20 +886,23 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   <Agenda entries={next ? [next] : []} deck={working} />
                 </section>
               )}
-              {!focus && !!working.countdowns.length && (
+              {!focus && working.countdowns.some((x) => !x.disabled) && (
                 <div className="countdowns">
-                  {working.countdowns.map((x) => (
-                    <article
-                      className="card"
-                      key={x.id}
-                      style={{ borderColor: x.color }}
-                    >
-                      <strong>{x.title}</strong>
-                      <span>
-                        {difference(day, x.date)} {t('days', 'дн.')} · {x.date}
-                      </span>
-                    </article>
-                  ))}
+                  {working.countdowns
+                    .filter((x) => !x.disabled)
+                    .map((x) => (
+                      <article
+                        className="card"
+                        key={x.id}
+                        style={{ borderColor: x.color }}
+                      >
+                        <strong>{x.title}</strong>
+                        <span>
+                          {difference(day, x.date)} {t('days', 'дн.')} ·{' '}
+                          {x.date}
+                        </span>
+                      </article>
+                    ))}
                 </div>
               )}
               {!focus &&
@@ -748,7 +956,47 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
         />
       )}
       {dialog?.kind === 'transfer' && (
-        <TransferUI deck={deck} profile={profile} close={close} fail={fail} />
+        <Suspense fallback={null}>
+          <TransferUI
+            key={dialog.initial}
+            deck={deck}
+            profile={profile}
+            close={close}
+            fail={fail}
+            initial={dialog.initial}
+          />
+        </Suspense>
+      )}
+      {dialog?.kind === 'quick' && (
+        <QuickAdd
+          initial={dialog.tile}
+          profile={profile}
+          close={close}
+          details={(tile) => setDialog({ kind: 'tile', tile })}
+          save={(tile) => {
+            updateProfile((p) => p.tiles.push(tile))
+            close()
+          }}
+        />
+      )}
+      {dialog?.kind === 'tab-set' && (
+        <TabSet
+          title={dialog.group.name}
+          tiles={profile.tiles.filter(
+            (tile) => tile.group === dialog.group.id && safeURL(tile.url),
+          )}
+          close={close}
+          open={(tiles) => {
+            if (extension)
+              void (async () => {
+                for (const tile of tiles)
+                  await chrome.tabs.create({ url: tile.url, active: false })
+              })().catch(fail)
+            else
+              for (const tile of tiles)
+                window.open(tile.url, '_blank', 'noopener,noreferrer')
+          }}
+        />
       )}
       {dialog?.kind === 'calendar' && (
         <Modal title={t('Calendar', 'Календарь')} close={close}>
@@ -827,6 +1075,29 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
             close()
           }}
           remove={() => {
+            const index = profile.tiles.findIndex(
+              (tile) => tile.id === dialog.tile.id,
+            )
+            const removed = profile.tiles[index]
+            if (removed)
+              setUndoTile(
+                () => () =>
+                  update((d) => {
+                    const target = d.profiles.find((p) => p.id === profile.id)
+                    if (
+                      target &&
+                      !target.tiles.some((tile) => tile.id === removed.id)
+                    )
+                      target.tiles.splice(index, 0, {
+                        ...removed,
+                        group: target.groups.some(
+                          (group) => group.id === removed.group,
+                        )
+                          ? removed.group
+                          : undefined,
+                      })
+                  }),
+              )
             updateProfile((p) => {
               p.tiles = p.tiles.filter((tile) => tile.id !== dialog.tile.id)
             })

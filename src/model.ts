@@ -9,6 +9,12 @@ export const safeURL = (value: string) => {
     return false
   }
 }
+export const canonicalURL = (value: string) => {
+  if (!safeURL(value)) return ''
+  const url = new URL(value)
+  url.hash = ''
+  return url.href
+}
 export const imageKey = z.string().regex(/^[0-9a-f-]{36}$/)
 export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 const day = z.iso.date()
@@ -20,6 +26,9 @@ const style = z.object({
   text: color.optional(),
   border: color.optional(),
   shadow: z.boolean().optional(),
+  opacity: z.number().min(10).max(100).optional(),
+  padding: z.number().min(0).max(32).optional(),
+  radius: z.number().min(0).max(60).optional(),
   fit: z.enum(['cover', 'contain']).optional(),
   x: z.number().min(0).max(100).optional(),
   y: z.number().min(0).max(100).optional(),
@@ -38,6 +47,9 @@ const theme = z.object({
   bg: color,
   ink: color,
   accent: color,
+  surface: style
+    .pick({ border: true, shadow: true, opacity: true, padding: true })
+    .optional(),
 })
 const position = z.object({
   x: z.number().int().min(0).max(47),
@@ -131,6 +143,7 @@ const tile = z
   .object({
     id: z.string(),
     title: z.string(),
+    caption: z.string().optional(),
     url: z.string().refine((value) => value === '' || safeURL(value)),
     note: z.string().optional(),
     group: z.string().optional(),
@@ -208,6 +221,7 @@ export const deckSchema = z
       }),
       sources: z.record(z.enum(sources), z.boolean()),
       shortcut: z.string(),
+      pinnedShortcut: z.enum(['off', 'alt', 'shift']).optional(),
       sync: z.boolean(),
       horoscope: z.boolean(),
       leap: z.enum(['feb28', 'mar1', 'leap']),
@@ -224,7 +238,13 @@ export const deckSchema = z
     birthdays: z.array(birthday),
     folders: z.array(z.string()),
     countdowns: z.array(
-      z.object({ id: z.string(), title: z.string(), date: day, color }),
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        date: day,
+        color,
+        disabled: z.boolean().optional(),
+      }),
     ),
     countries: z.array(
       z.object({ code: z.string().regex(/^[A-Z]{2}$/), color }),
@@ -324,13 +344,13 @@ export const makeTemplate = (
     tilePresets: presets.length
       ? presets.map(({ visual }) => {
           const clean = structuredClone(visual)
-          if (clean.image && 'local' in clean.image) delete clean.image
+          delete clean.image
           if (clean.appearance) {
             for (const layer of [
               clean.appearance.background,
               clean.appearance.symbol,
             ]) {
-              if (layer.image && 'local' in layer.image) {
+              if (layer.image) {
                 delete layer.image
                 if (layer.kind === 'image') layer.visible = false
               }

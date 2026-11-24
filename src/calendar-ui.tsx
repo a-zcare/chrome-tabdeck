@@ -645,6 +645,18 @@ export function CalendarSettings({
           <span>
             {x.title} · {x.date}
           </span>
+          <Check
+            label={t('Show countdown', 'Показывать отсчёт')}
+            value={!x.disabled}
+            set={(visible) =>
+              update((d) => {
+                const item = d.countdowns.find(
+                  (candidate) => candidate.id === x.id,
+                )
+                if (item) item.disabled = !visible
+              })
+            }
+          />
           <button
             onClick={() =>
               update((d) => {

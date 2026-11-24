@@ -278,3 +278,65 @@ test('catalog aliases and appearance copying preserve tile identity', async () =
     'brand-github',
   )
 })
+
+test('Netscape and mapped imports retain folder paths, ordering and duplicate rules', async () => {
+  const {
+    parseHTML,
+    delimited,
+    jsonTables,
+    mapLinks,
+    mergeLinks,
+    duplicateCount,
+  } = await import('../src/import-links')
+  const html = parseHTML(
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Parent</H3><DL><p><DT><H3>Child</H3><DL><p><DT><A HREF="https://fixture.test/a#old">A &amp; B</A><DT><A HREF="javascript:alert(1)">Bad</A></DL><p></DL><p></DL>',
+  )
+  assert.equal(html.groups[0].name, 'Parent › Child')
+  assert.equal(html.tiles[0].title, 'A & B')
+  assert.equal(html.issues.length, 1)
+  const csv = mapLinks(
+    delimited(
+      'Destination,Caption,Collection,Labels,Rank\nhttps://fixture.test/a,Updated,Parent › Child,"one,two",2\nhttps://fixture.test/b,"Beta, comma",Parent,green,1',
+      ',',
+    ),
+    {
+      url: 'Destination',
+      title: 'Caption',
+      folder: 'Collection',
+      tags: 'Labels',
+      order: 'Rank',
+    },
+  )
+  assert.deepEqual(
+    csv.tiles.map((t) => t.title),
+    ['Beta, comma', 'Updated'],
+  )
+  const target = defaults().profiles[0]
+  mergeLinks(target, html, 'skip', false)
+  assert.equal(duplicateCount(csv.tiles, target.tiles), 1)
+  const old = target.tiles.find((t) => t.title === 'A & B')!
+  mergeLinks(target, csv, 'update', false)
+  assert.equal(target.tiles.find((t) => t.title === 'Updated')?.id, old.id)
+  assert.deepEqual(target.tiles.find((t) => t.title === 'Updated')?.tags, [
+    'one',
+    'two',
+  ])
+  const length = target.tiles.length
+  mergeLinks(target, csv, 'skip', false)
+  assert.equal(target.tiles.length, length)
+  mergeLinks(target, csv, 'both', false)
+  assert.equal(target.tiles.length, length + 2)
+  const records = Object.values(
+    jsonTables({
+      groups: [
+        { name: 'First', items: [{ url: 'https://fixture.test/a' }] },
+        { name: 'Second', items: [{ url: 'https://fixture.test/b' }] },
+      ],
+    }),
+  )[0]
+  assert.deepEqual(
+    records.rows.map((row) => row['@parent']),
+    ['First', 'Second'],
+  )
+  assert.throws(() => delimited('url,title\n"x,y', ','))
+})

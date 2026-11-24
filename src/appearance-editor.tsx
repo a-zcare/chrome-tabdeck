@@ -71,6 +71,7 @@ export default function AppearanceEditor({
   const [page, setPage] = useState(0)
   const [copySymbol, setCopySymbol] = useState(false)
   const [groupPreview, setGroupPreview] = useState(false)
+  const [copySource, setCopySource] = useState('')
   const [presetName, setPresetName] = useState('')
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
@@ -276,7 +277,19 @@ export default function AppearanceEditor({
     }
   }
   return (
-    <Modal title={t('Tile appearance', 'Оформление плитки')} close={close}>
+    <Modal
+      title={t('Tile appearance', 'Оформление плитки')}
+      close={close}
+      onPaste={(event) => {
+        const file = Array.from(event.clipboardData.files).find((candidate) =>
+          candidate.type.startsWith('image/'),
+        )
+        if (file) {
+          event.preventDefault()
+          void upload(file)
+        }
+      }}
+    >
       <div className="appearance-editor">
         <div className="appearance-preview">
           <Cover tile={shown} />
@@ -588,14 +601,6 @@ export default function AppearanceEditor({
                 })
               }
             />
-            <Check
-              label={t(
-                'Include main symbol when copying',
-                'Копировать основной символ вместе со стилем',
-              )}
-              value={copySymbol}
-              set={setCopySymbol}
-            />
             <label>
               {t('Copy appearance from', 'Копировать оформление из')}
               <select
@@ -603,19 +608,8 @@ export default function AppearanceEditor({
                   'Copy appearance from',
                   'Копировать оформление из',
                 )}
-                value=""
-                onChange={(e) => {
-                  const from = peers.find((p) => p.id === e.target.value)
-                  const preset = library.presets.find(
-                    (p) => p.id === e.target.value,
-                  )
-                  if (from || preset)
-                    setVisual(
-                      visualOf(
-                        applyVisual(shown, from ?? preset!.visual, copySymbol),
-                      ),
-                    )
-                }}
+                value={copySource}
+                onChange={(e) => setCopySource(e.target.value)}
               >
                 <option value="">—</option>
                 {peers
@@ -632,6 +626,44 @@ export default function AppearanceEditor({
                 ))}
               </select>
             </label>
+            <div className="button-row">
+              <button
+                disabled={!copySource}
+                onClick={() => {
+                  const source =
+                    peers.find((p) => p.id === copySource) ??
+                    library.presets.find((p) => p.id === copySource)?.visual
+                  if (!source) return
+                  const background = tileAppearance(source).background
+                  setVisual({
+                    ...visual,
+                    image: undefined,
+                    appearance: { ...appearance, background },
+                    style: {
+                      ...visual.style,
+                      fill: source.style.fill,
+                      border: source.style.border,
+                      radius: source.style.radius,
+                      shadow: source.style.shadow,
+                    },
+                  })
+                }}
+              >
+                {t('Copy background and border', 'Скопировать фон и рамку')}
+              </button>
+              <button
+                disabled={!copySource}
+                onClick={() => {
+                  const source =
+                    peers.find((p) => p.id === copySource) ??
+                    library.presets.find((p) => p.id === copySource)?.visual
+                  if (source)
+                    setVisual(visualOf(applyVisual(shown, source, true)))
+                }}
+              >
+                {t('Copy all appearance', 'Скопировать всё оформление')}
+              </button>
+            </div>
             <div className="button-row">
               <label>
                 {t('Preset name', 'Название пресета')}

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ClipboardEventHandler,
   type CSSProperties,
 } from 'react'
 import { readImage } from './storage'
@@ -25,11 +26,13 @@ export function Modal({
   close,
   children,
   size,
+  onPaste,
 }: {
   title: string
   close: () => void
   children: ReactNode
   size?: number
+  onPaste?: ClipboardEventHandler<HTMLDialogElement>
 }) {
   const t = useText()
   const ref = useRef<HTMLDialogElement>(null)
@@ -46,6 +49,7 @@ export function Modal({
         close()
       }}
       aria-label={title}
+      onPaste={onPaste}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -105,12 +109,22 @@ export function Options<T extends string>({
       >
         {items.map((v) => (
           <option key={v} value={v}>
-            {t(v, translations[v] ?? v)}
+            {t(optionNames[v] ?? v, translations[v] ?? v)}
           </option>
         ))}
       </select>
     </label>
   )
+}
+const optionNames: Record<string, string> = {
+  auto: 'Detect automatically',
+  URLs: 'Pasted links',
+  skip: 'Skip',
+  both: 'Keep both',
+  update: 'Update existing',
+  off: 'Off',
+  alt: 'Alt + 1–9',
+  shift: 'Shift + 1–9',
 }
 const translations: Record<string, string> = {
   grid: 'Сетка',
@@ -155,6 +169,11 @@ const translations: Record<string, string> = {
   image: 'Картинка',
   symbol: 'Символ',
   background: 'Фон',
+  auto: 'Определить автоматически',
+  URLs: 'Список ссылок',
+  skip: 'Пропустить',
+  both: 'Оставить обе',
+  update: 'Обновить существующую',
 }
 export function useImage(image: Tile['image'], preview?: Blob) {
   const [url, set] = useState('')
@@ -209,6 +228,9 @@ export const colors = (s: Style): CSSProperties => ({
   backgroundColor: s.fill,
   color: s.text,
   borderColor: s.border,
+  opacity: s.opacity === undefined ? undefined : s.opacity / 100,
+  padding: s.padding === undefined ? undefined : s.padding + 'px',
+  borderRadius: s.radius === undefined ? undefined : s.radius + 'px',
   boxShadow: s.shadow ? '0 12px 30px #0006' : undefined,
 })
 export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
@@ -246,7 +268,7 @@ function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
           <span aria-hidden="true">{tile.title.slice(0, 2).toUpperCase()}</span>
         )}
       </span>
-      <span className="tile-label">{tile.title}</span>
+      <span className="tile-label">{tile.caption ?? tile.title}</span>
     </span>
   )
 }
@@ -372,6 +394,25 @@ export function StyleForm({
     set({ ...value, [key]: valueAtKey })
   return (
     <div className="form-grid">
+      {(['opacity', 'padding', 'radius'] as const).map((key, i) => (
+        <label key={key}>
+          {
+            [
+              t('Opacity', 'Прозрачность'),
+              t('Padding', 'Отступ'),
+              t('Corner radius', 'Скругление'),
+            ][i]
+          }
+          <input
+            type="range"
+            min={i === 0 ? 10 : 0}
+            max={[100, 32, 60][i]}
+            value={value[key] ?? [100, 0, 12][i]}
+            onChange={(e) => update(key, +e.target.value)}
+          />
+        </label>
+      ))}
+
       {full && (
         <>
           <Options

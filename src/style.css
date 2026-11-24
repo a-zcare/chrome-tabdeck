@@ -831,3 +831,33 @@ form footer {
 .layered.shape-circle {
   border-radius: 50%;
 }
+.welcome {
+  margin-bottom: 12px;
+}
+.import-folder > div {
+  margin-inline-start: 16px;
+}
+.import-table {
+  max-height: 250px;
+  overflow: auto;
+}
+.import-table table {
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 13px;
+}
+.import-table :is(th, td) {
+  padding: 5px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.import-table .check {
+  overflow-wrap: anywhere;
+}
+.app .panel,
+.app .workspace .group {
+  border-color: var(--theme-line, var(--line));
+  box-shadow: var(--theme-shadow, none);
+  padding: var(--theme-padding, 14px);
+  opacity: var(--theme-opacity, 1);
+}

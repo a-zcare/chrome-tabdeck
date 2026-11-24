@@ -131,6 +131,14 @@ export function TileEditor({
               onChange={(e) => update({ title: e.target.value })}
             />
           </label>
+          <label>
+            {t('Display caption', 'Подпись плитки')}
+            <input
+              value={value.caption ?? ''}
+              placeholder={value.title}
+              onChange={(e) => update({ caption: e.target.value || undefined })}
+            />
+          </label>
           {!value.note && (
             <label>
               URL

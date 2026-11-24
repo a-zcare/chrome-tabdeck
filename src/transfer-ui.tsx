@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { backup, download, inspectFile, type Transfer } from './transfer'
+import { backup, download, type Transfer } from './transfer'
 import {
   makeTemplate,
   emptyLibrary,
@@ -8,22 +8,50 @@ import {
   type Profile,
 } from './model'
 import { mutateDeck, recover, saveImages } from './storage'
-import { Modal, Check, useText } from './ui'
+import { ImportSource, type Format } from './import-source'
+import {
+  duplicateCount,
+  mergeLinks,
+  type Imported,
+  type DuplicateRule,
+} from './import-links'
+import { prepareArtwork } from './picture-upload'
+import { Modal, Check, Options, useText } from './ui'
 export function TransferUI({
   deck,
   profile,
   close,
   fail,
+  initial = 'auto',
 }: {
   deck: Deck
   profile: Profile
   close: () => void
   fail: (e: unknown) => void
+  initial?: Format
 }) {
   const t = useText()
   const [notes, setNotes] = useState(false)
   const [birthdays, setBirthdays] = useState(false)
   const [pending, setPending] = useState<Transfer>()
+  const [links, setLinks] = useState<Imported>()
+  const [rule, setRule] = useState<DuplicateRule>('skip')
+  const [excluded, setExcluded] = useState(new Set<string>())
+  const [attachments, setAttachments] = useState(
+    new Map<string, { id: string; blob: Blob }>(),
+  )
+  const [profileName, setProfileName] = useState('')
+  const [limit, setLimit] = useState(25)
+  const preview = links ?? (pending?.kind === 'night' ? pending : undefined)
+  const unsupported =
+    preview?.issues.filter((issue) => /URL$|unsupported value$/.test(issue))
+      .length ?? 0
+  const included = preview?.tiles.filter((tile) => !excluded.has(tile.id)) ?? []
+  const resetPreview = () => {
+    setExcluded(new Set())
+    setAttachments(new Map())
+    setLimit(25)
+  }
   const [busy, setBusy] = useState(false)
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -40,18 +68,54 @@ export function TransferUI({
       setBusy(false)
     }
   }
-  const apply = (replace: boolean) =>
+  const apply = (mode: 'merge' | 'replace' | 'new') =>
     void run(async () => {
-      if (!pending) return
-      if (pending.kind === 'backup') await saveImages(pending.images)
+      if (!pending && !preview) return
+      if (preview && attachments.size) {
+        await saveImages(
+          new Map(
+            included.flatMap((tile) => {
+              const attached = attachments.get(tile.id)
+              return attached ? [[attached.id, attached.blob]] : []
+            }),
+          ),
+        )
+      }
+      if (pending?.kind === 'backup') await saveImages(pending.images)
       await mutateDeck((data) => {
-        if (pending.kind === 'backup') return pending.deck
+        if (pending?.kind === 'backup') return pending.deck
         const active = data.profiles.find((p) => p.id === profile.id)
         if (!active) throw new Error('Profile has changed.')
-        if (pending.kind === 'night') {
-          active.tiles = [...(replace ? [] : active.tiles), ...pending.tiles]
-          active.groups = [...(replace ? [] : active.groups), ...pending.groups]
-        } else {
+        if (preview) {
+          const destination: Profile =
+            mode === 'new'
+              ? {
+                  ...structuredClone(active),
+                  id: id(),
+                  name: profileName.trim(),
+                  tiles: [],
+                  groups: [],
+                }
+              : active
+          mergeLinks(
+            destination,
+            {
+              ...preview,
+              tiles: included.map((tile) => {
+                const attached = attachments.get(tile.id)
+                return attached
+                  ? { ...tile, image: { local: attached.id } }
+                  : tile
+              }),
+            },
+            rule,
+            mode === 'replace',
+          )
+          if (mode === 'new') {
+            data.profiles.push(destination)
+            data.active = destination.id
+          }
+        } else if (pending?.kind === 'tabdeck-template') {
           const { theme, layout, compact, panels } = pending
           Object.assign(active, { theme, layout, compact, panels })
           if (pending.tilePresets?.length) {
@@ -125,61 +189,187 @@ export function TransferUI({
           </button>
         </div>
         <h3>{t('Import preview', 'Предпросмотр импорта')}</h3>
-        <input
-          type="file"
-          accept=".zip,.json"
-          aria-label={t('Backup or nightTab file', 'Архив или файл nightTab')}
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            setPending(undefined)
-            if (file) void run(async () => setPending(await inspectFile(file)))
+        <ImportSource
+          deck={deck}
+          profileId={profile.id}
+          initial={initial}
+          busy={busy}
+          run={run}
+          setPending={(value) => {
+            setPending(value)
+            resetPreview()
+          }}
+          setLinks={(value) => {
+            setLinks(value)
+            resetPreview()
           }}
         />
-        {pending?.kind === 'night' && (
+        {preview && (
           <>
             <p>
-              {pending.groups.length} {t('groups', 'групп')} ·{' '}
-              {pending.tiles.length} {t('tiles', 'плиток')}
+              {preview.groups.length} {t('groups', 'групп')} · {included.length}{' '}
+              {t('tiles', 'плиток')} ·{' '}
+              {
+                included.filter(
+                  (tile) =>
+                    tile.image ||
+                    tile.appearance?.symbol.image ||
+                    tile.appearance?.background.image ||
+                    attachments.has(tile.id) ||
+                    preview.external[tile.id],
+                ).length
+              }{' '}
+              {t('images', 'изображений')} · {t('Duplicates', 'Дубликаты')}:{' '}
+              {duplicateCount(included, profile.tiles)}
             </p>
-            <ul>
-              {pending.groups.map((g) => (
-                <li key={g.id}>
-                  {g.name}
-                  <ul>
-                    {pending.tiles
-                      .filter((v) => v.group === g.id)
-                      .map((v) => (
-                        <li key={v.id}>
-                          {v.title} · {v.url}
-                        </li>
-                      ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-            <p>
-              {t('Manual fixes', 'Ручные правки')}: {pending.issues.length}
-            </p>
-            {pending.issues.length > 0 && (
+            <div className="import-table">
               <ul>
-                {pending.issues.map((x, i) => (
-                  <li key={i}>{x}</li>
+                {preview.tiles.slice(0, limit).map((tile) => (
+                  <li key={tile.id}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!excluded.has(tile.id)}
+                        onChange={(e) => {
+                          const next = new Set(excluded)
+                          if (e.target.checked) next.delete(tile.id)
+                          else next.add(tile.id)
+                          setExcluded(next)
+                        }}
+                      />
+                      {tile.title} · {tile.url}{' '}
+                      {preview.groups.find((g) => g.id === tile.group)?.name &&
+                        ' · ' +
+                          preview.groups.find((g) => g.id === tile.group)?.name}
+                    </label>
+                  </li>
                 ))}
               </ul>
+            </div>
+            {preview.tiles.length > limit && (
+              <button onClick={() => setLimit(limit + 25)}>
+                {t('Show more links', 'Показать ещё ссылки')}
+              </button>
             )}
             <p>
-              {t(
-                'Theme and unsupported nightTab effects require manual setup.',
-                'Тему и неподдерживаемые эффекты nightTab нужно настроить вручную.',
-              )}
+              {t('Manual fixes', 'Ручные правки')}: {preview.issues.length} ·{' '}
+              {t('Unsupported', 'Неподдерживаемые')}: {unsupported} ·{' '}
+              {t('Errors and image issues', 'Ошибки и проблемы с картинками')}:{' '}
+              {preview.issues.length - unsupported}
             </p>
-            <button disabled={busy} onClick={() => apply(false)}>
-              {t('Merge into current profile', 'Объединить в текущем профиле')}
-            </button>
-            <button disabled={busy} onClick={() => apply(true)}>
-              {t('Replace tiles and groups', 'Заменить плитки и группы')}
+            {!!preview.issues.length && (
+              <details>
+                <summary>
+                  {t(
+                    'Unsupported records and errors',
+                    'Неподдерживаемые записи и ошибки',
+                  )}
+                </summary>
+                <ul>
+                  {preview.issues.slice(0, 100).map((issue, i) => (
+                    <li key={i}>{issue}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {pending?.kind === 'night' && (
+              <p>
+                {t(
+                  'Theme and unsupported nightTab effects require manual setup.',
+                  'Тему и неподдерживаемые эффекты nightTab нужно настроить вручную.',
+                )}
+              </p>
+            )}
+            {!!Object.keys(preview.external).length && (
+              <details>
+                <summary>
+                  {t('External pictures', 'Внешние изображения')} ·{' '}
+                  {Object.keys(preview.external).length}
+                </summary>
+                <p>
+                  {t(
+                    'Open a source to save its image, then attach a local copy below.',
+                    'Откройте источник, сохраните изображение и прикрепите локальную копию ниже.',
+                  )}
+                </p>
+                <div className="import-table">
+                  {included
+                    .filter((tile) => preview.external[tile.id])
+                    .map((tile) => (
+                      <div className="item-row" key={tile.id}>
+                        <a
+                          href={preview.external[tile.id]}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {tile.title} ↗
+                        </a>
+                        <input
+                          aria-label={
+                            t('Local copy', 'Локальная копия') +
+                            ' · ' +
+                            tile.title
+                          }
+                          type="file"
+                          accept="image/*"
+                          disabled={busy}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            if (file)
+                              void run(async () => {
+                                const blob = await prepareArtwork(file)
+                                setAttachments((prev) =>
+                                  new Map(prev).set(tile.id, {
+                                    id: id(),
+                                    blob,
+                                  }),
+                                )
+                              })
+                          }}
+                        />
+                        {attachments.has(tile.id) && '✓'}
+                      </div>
+                    ))}
+                </div>
+              </details>
+            )}
+            <Options
+              label={t('Duplicate rule', 'Правило дубликатов')}
+              value={rule}
+              items={['skip', 'both', 'update']}
+              set={setRule}
+            />
+            <div className="button-row">
+              <button
+                disabled={busy || !included.length}
+                onClick={() => apply('merge')}
+              >
+                {t(
+                  'Merge into current profile',
+                  'Объединить в текущем профиле',
+                )}
+              </button>
+              <button
+                disabled={busy || !included.length}
+                onClick={() => apply('replace')}
+              >
+                {t('Replace tiles and groups', 'Заменить плитки и группы')}
+              </button>
+            </div>
+            <label>
+              {t('New profile name', 'Имя нового профиля')}
+              <input
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                maxLength={64}
+              />
+            </label>
+            <button
+              disabled={busy || !included.length || !profileName.trim()}
+              onClick={() => apply('new')}
+            >
+              {t('Import into a new profile', 'Импортировать в новый профиль')}
             </button>
           </>
         )}
@@ -193,7 +383,7 @@ export function TransferUI({
               {t('notes', 'заметок')} · {pending.deck.birthdays.length}{' '}
               {t('birthdays', 'дней рождения')}
             </p>
-            <button disabled={busy} onClick={() => apply(true)}>
+            <button disabled={busy} onClick={() => apply('replace')}>
               {t(
                 'Restore and replace workspace',
                 'Восстановить с заменой пространства',
@@ -218,7 +408,7 @@ export function TransferUI({
                 ),
               )}
             </div>
-            <button disabled={busy} onClick={() => apply(false)}>
+            <button disabled={busy} onClick={() => apply('merge')}>
               {t('Apply template', 'Применить шаблон')}
             </button>
           </>

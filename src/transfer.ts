@@ -177,7 +177,7 @@ const night = z
     ),
   })
   .refine((value) => value.nightTab || value.nighttab)
-function artwork(value: string) {
+export function artwork(value: string) {
   try {
     const url = new URL(value)
     if (
@@ -206,6 +206,7 @@ export function parseNight(input: unknown) {
   const groups: Group[] = []
   const tiles: Tile[] = []
   const issues: string[] = []
+  const external: Record<string, string> = {}
   for (const item of data.bookmark) {
     const group: Group = {
       id: id(),
@@ -234,7 +235,10 @@ export function parseNight(input: unknown) {
         itemLink.display?.visual?.image?.url
       if (image) {
         tile.image = artwork(image)
-        if (!tile.image) issues.push(title + ' — image')
+        if (!tile.image) {
+          issues.push(title + ' — image')
+          if (safeURL(image)) external[tile.id] = image
+        }
       }
       if (itemLink.shape?.wide) {
         tile.style.shape = 'rectangle'
@@ -252,7 +256,7 @@ export function parseNight(input: unknown) {
       tiles.push(tile)
     }
   }
-  return { groups, tiles, issues }
+  return { groups, tiles, issues, external }
 }
 export type Transfer =
   | ({ kind: 'backup' } & Awaited<ReturnType<typeof parseBackup>>)

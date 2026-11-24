@@ -6,9 +6,16 @@ import {
   type Entry,
 } from './calendar'
 import { plus, validRange, type Range } from './dates'
-import { sources, type Deck, type Profile, type Tile, type Note } from './model'
+import {
+  safeURL,
+  sources,
+  type Deck,
+  type Profile,
+  type Tile,
+  type Note,
+} from './model'
 import { Check, Options, useText } from './ui'
-type Action = { label: string; run: () => void; detail?: string }
+type Action = { label: string; run: () => void; detail?: string; url?: string }
 type Props = {
   deck: Deck
   profile: Profile
@@ -49,15 +56,29 @@ export function Search({
   const [recent, setRecent] = useState(false)
   const [later, setLater] = useState(false)
   const [range, setRange] = useState<Range>()
-  const tomorrow =
-    /^(что у меня завтра|what (do i have|is on) tomorrow)[?!. ]*$/i.test(
-      query.trim(),
-    )
+  const phrase = query
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[?!.]+$/, '')
+  const tomorrow = [
+    'завтра',
+    'tomorrow',
+    'что у меня завтра',
+    'what do i have tomorrow',
+    'what is on tomorrow',
+  ].includes(phrase)
+  const today = ['сегодня', 'today'].includes(phrase)
+  const week = ['следующие 7 дней', 'next 7 days'].includes(phrase)
+  const dateQuery = tomorrow || today || week
   const activeRange = tomorrow
     ? { from: plus(day, 1), to: plus(day, 1) }
-    : (range ?? { from: day, to: plus(day, 6) })
+    : today
+      ? { from: day, to: day }
+      : week
+        ? { from: day, to: plus(day, 6) }
+        : (range ?? { from: day, to: plus(day, 6) })
   const command = query.startsWith('>')
-  const needle = (command ? query.slice(1) : tomorrow ? '' : query)
+  const needle = (command ? query.slice(1) : dateQuery ? '' : query)
     .trim()
     .toLocaleLowerCase()
   const match = (value: string) =>
@@ -69,7 +90,7 @@ export function Search({
   const show = (source: (typeof sources)[number]) =>
     deck.preferences.sources[source] &&
     (kind === 'all' || kind === source) &&
-    (!tomorrow || source === 'events') &&
+    (!dateQuery || ['events', 'birthdays', 'holidays'].includes(source)) &&
     (!range ||
       source === 'events' ||
       source === 'birthdays' ||
@@ -78,7 +99,7 @@ export function Search({
     (!tag || source === 'tiles' || source === 'notes')
   const results: Action[] = []
   if (command) results.push(...actions.filter((a) => match(a.label)))
-  else {
+  else if (expanded) {
     if (show('tiles'))
       for (const tile of profile.tiles) {
         if (
@@ -92,6 +113,7 @@ export function Search({
           results.push({
             label: tile.title,
             detail: t('Tile', 'Плитка'),
+            url: tile.url || undefined,
             run: () => openTile(tile),
           })
       }
@@ -112,16 +134,33 @@ export function Search({
           results.push({
             label: b.title || b.url,
             detail: 'Chrome',
+            url: b.url,
             run: () => window.open(b.url, '_blank', 'noopener,noreferrer'),
           })
     for (const entry of calendarEntries(deck, data, activeRange))
       if (show(entry.type) && match(entry.title + ' ' + entry.source))
         results.push({
           label: entry.title,
+          url: entry.url,
           detail: entry.date + ' · ' + entry.source,
           run: () => openEvent(entry),
         })
-    if (needle && !tomorrow)
+    if (needle) {
+      const score = (item: Action) => {
+        if (item.label.trim().toLocaleLowerCase() === needle) return 2
+        if (
+          item.url &&
+          safeURL(item.url) &&
+          new URL(item.url).hostname
+            .replace(/^www\./, '')
+            .toLocaleLowerCase() === needle.replace(/^www\./, '')
+        )
+          return 1
+        return 0
+      }
+      results.sort((a, b) => score(b) - score(a))
+    }
+    if (needle && !dateQuery)
       results.push(
         {
           label: t('New note', 'Новая заметка') + ' · ' + query,
@@ -363,6 +402,17 @@ export function Search({
               </button>
             ))}
           </div>
+          {visible[selection]?.url && (
+            <button
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(visible[selection].url!)
+                  .catch(fail)
+              }
+            >
+              {t('Copy selected URL', 'Скопировать выбранный URL')}
+            </button>
+          )}
           {!visible.length && <p>{t('No results', 'Ничего не найдено')}</p>}
         </div>
       )}

@@ -1,10 +1,19 @@
 import { defaults, deckSchema } from './model'
 import { scheduleBirthdays } from './calendar'
 import { mutateDeck } from './storage'
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   void navigator.locks.request('tabdeck-deck', async () => {
     const { deck } = await chrome.storage.local.get('deck')
-    if (deck === undefined) await chrome.storage.local.set({ deck: defaults() })
+    if (deck === undefined) {
+      const first = defaults()
+      if (reason === 'install')
+        for (const profile of first.profiles)
+          for (const panel of profile.panels) panel.visible = false
+      await chrome.storage.local.set({
+        deck: first,
+        onboarding: reason === 'install',
+      })
+    }
   })
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })
 })

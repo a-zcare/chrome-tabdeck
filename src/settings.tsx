@@ -103,6 +103,47 @@ export function Settings({
                 />
               </label>
             ))}
+          <label>
+            {t('Theme border', 'Рамка темы')}
+            <input
+              type="color"
+              value={profile.theme.surface?.border ?? '#41506a'}
+              onChange={(e) => {
+                const border = e.target.value
+                updateProfile((p) => {
+                  p.theme.surface = { ...p.theme.surface, border }
+                })
+              }}
+            />
+          </label>
+          {(['opacity', 'padding'] as const).map((key, index) => (
+            <label key={key}>
+              {index
+                ? t('Theme padding', 'Отступ темы')
+                : t('Panel opacity', 'Прозрачность панелей')}
+              <input
+                type="range"
+                min={index ? 0 : 10}
+                max={index ? 32 : 100}
+                value={profile.theme.surface?.[key] ?? (index ? 14 : 100)}
+                onChange={(e) => {
+                  const value = +e.target.value
+                  updateProfile((p) => {
+                    p.theme.surface = { ...p.theme.surface, [key]: value }
+                  })
+                }}
+              />
+            </label>
+          ))}
+          <Check
+            label={t('Theme shadows', 'Тени темы')}
+            value={profile.theme.surface?.shadow ?? false}
+            set={(shadow) =>
+              updateProfile((p) => {
+                p.theme.surface = { ...p.theme.surface, shadow }
+              })
+            }
+          />
           <Options
             label={t('Wide layout', 'Широкая раскладка')}
             value={profile.layout}
@@ -255,6 +296,16 @@ export function Settings({
               }
             />
           ))}
+          <Options
+            label={t('Favorite tile shortcut', 'Клавиши избранных плиток')}
+            value={pref.pinnedShortcut ?? 'off'}
+            items={['off', 'alt', 'shift']}
+            set={(value) =>
+              update((d) => {
+                d.preferences.pinnedShortcut = value
+              })
+            }
+          />
           <label>
             {t('Search shortcut', 'Клавиша поиска')}
             <select

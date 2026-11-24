@@ -14,18 +14,21 @@ let root: string
 let context: BrowserContext
 let page: Page
 let origin: string
-async function launch() {
+async function launch(profileDirectory = 'profile') {
   const unpacked = join(root, 'extension')
-  context = await chromium.launchPersistentContext(join(root, 'profile'), {
-    executablePath: process.env.TABDECK_CHROME,
-    channel: 'chromium',
-    headless: !process.env.TABDECK_HEADED,
-    viewport: { width: 1440, height: 1000 },
-    args: [
-      '--disable-extensions-except=' + unpacked,
-      '--load-extension=' + unpacked,
-    ],
-  })
+  context = await chromium.launchPersistentContext(
+    join(root, profileDirectory),
+    {
+      executablePath: process.env.TABDECK_CHROME,
+      channel: 'chromium',
+      headless: !process.env.TABDECK_HEADED,
+      viewport: { width: 1440, height: 1000 },
+      args: [
+        '--disable-extensions-except=' + unpacked,
+        '--load-extension=' + unpacked,
+      ],
+    },
+  )
   const worker =
     context
       .serviceWorkers()
@@ -104,6 +107,7 @@ test('notes, independent panels, user images, backups and browser restart/update
     .fill('uniquely searchable')
   await expect(page.getByRole('option', { name: /Research/ })).toBeVisible()
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await page.getByRole('button', { name: 'Hide Calendar' }).click()
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
   await expect(
@@ -181,7 +185,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   await writeFile(
     manifestPath,
-    JSON.stringify({ ...manifest, version: '1.1.1' }),
+    JSON.stringify({ ...manifest, version: '1.2.1' }),
   )
   await launch()
   await context.setOffline(true)
@@ -247,10 +251,29 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
   await expect(
     page.getByRole('option', { name: /Bookmark from Chrome/ }),
   ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Import & backup' }).click()
+  await page.getByLabel('Import source').selectOption('Chrome')
+  await page.getByRole('button', { name: 'Read Chrome folders' }).click()
+  await page.getByLabel('TabDeck fixture folder').check()
+  await page.getByRole('button', { name: 'Preview selected folders' }).click()
+  await page.getByRole('button', { name: 'Merge into current profile' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Bookmark from Chrome', exact: true }),
+  ).toBeVisible()
+  expect(
+    await worker.evaluate(
+      async (id) => (await chrome.bookmarks.getChildren(id)).length,
+      folderId,
+    ),
+  ).toBe(1)
   await worker.evaluate((id) => chrome.bookmarks.removeTree(id), folderId)
   await expect(
-    page.getByRole('option', { name: /Bookmark from Chrome/ }),
+    bookmarks.getByRole('link', { name: 'Bookmark from Chrome' }),
   ).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Bookmark from Chrome', exact: true }),
+  ).toBeVisible()
 })
 test('live holiday responses for Latvia and Estonia appear together offline', async () => {
   test.skip(!process.env.TABDECK_LIVE_HOLIDAYS, 'External smoke test')
@@ -269,6 +292,7 @@ test('live holiday responses for Latvia and Estonia appear together offline', as
   })
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await context.setOffline(true)
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await page.getByRole('button', { name: /Open calendar/ }).click()
   await page.getByLabel('Calendar date').fill('2026-12-25')
   await page.getByLabel('View', { exact: true }).selectOption('day')
@@ -355,6 +379,7 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
       .getByRole('button', { name: 'GitHub', exact: true })
       .locator('.cover'),
   ).toHaveClass(/label-hidden/)
+  await page.setViewportSize({ width: 1440, height: 1250 })
   const dropZone = page.locator('.drop-zone')
   await dropZone.scrollIntoViewIfNeeded()
   await newGroup
@@ -554,7 +579,15 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     .click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await context.close()
-  await launch()
+  await launch('restore-to-fresh-profile')
+  await page.getByRole('button', { name: 'Import & backup' }).click()
+  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await page
+    .getByRole('button', { name: 'Restore and replace workspace' })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await context.close()
+  await launch('restore-to-fresh-profile')
   await context.setOffline(true)
   const tile = page.getByRole('button', { name: 'GitHub', exact: true })
   await expect(tile.locator('.layer-back img')).toHaveAttribute('src', /^blob:/)
@@ -610,4 +643,192 @@ test('previous release preserves stored legacy tile and visual styling on upgrad
     'gallery/github.webp',
   )
   await expect(tile.locator('.layered')).toHaveCount(0)
+})
+
+test('first run, quick add, shortcut, tab set and single edit undo', async () => {
+  await expect(
+    page.getByRole('heading', { name: 'Get started with TabDeck' }),
+  ).toBeVisible()
+  for (const name of [
+    'Move from another extension',
+    'Import browser bookmarks',
+    'Restore TabDeck',
+    'Start with a ready layout',
+  ])
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+  if (process.env.TABDECK_WORKFLOW_SCREENSHOTS)
+    await page.screenshot({
+      path: 'docs/first-run.png',
+      animations: 'disabled',
+    })
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await page.getByRole('button', { name: 'Add site', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add site' })
+  await dialog
+    .getByLabel('URL', { exact: true })
+    .fill('https://github.com/tabdeck-fixture')
+  await expect(dialog.locator('img')).toHaveAttribute(
+    'src',
+    'catalog/brand-github.svg',
+  )
+  await dialog.getByRole('button', { name: 'Save site' }).click()
+  await page.getByRole('button', { name: 'Customize' }).click()
+  const tile = page
+    .locator('.workspace > .tile-wrap')
+    .getByRole('button', { name: 'GitHub', exact: true })
+  await tile.click()
+  await page.getByLabel('Favorite', { exact: true }).check()
+  await page.getByRole('button', { name: 'Save tile' }).click()
+  const target = page.getByRole('heading', { name: 'Tools' })
+  await tile.dragTo(target)
+  await expect(page.locator('.workspace > .tile-wrap')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo move' }).click()
+  await expect(tile).toBeVisible()
+  await tile.click()
+  await page.getByRole('button', { name: 'Delete tile' }).click()
+  await expect(tile).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo tile removal' }).click()
+  await expect(tile).toBeVisible()
+  await page.getByRole('button', { name: 'Apply changes' }).click()
+  await page.getByRole('button', { name: 'Open tab set' }).click()
+  const tabs = page.getByRole('dialog', { name: 'Open tab set' })
+  await expect(tabs.getByText('Tabs to open: 6')).toBeVisible()
+  for (const input of (await tabs.getByRole('checkbox').all()).slice(1))
+    await input.uncheck()
+  const opened = context.waitForEvent('page')
+  await tabs.getByRole('button', { name: 'Open selected tabs' }).click()
+  await (await opened).close()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Search & clock' }).click()
+  await page.getByLabel('Favorite tile shortcut').selectOption('alt')
+  await page.keyboard.press('Escape')
+  await page.locator('.workspace-bar h1').click()
+  await page.keyboard.press('Alt+1')
+  await expect(tile).toBeFocused()
+  const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await search.fill('Today')
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Alt+1')
+  await expect(search).toBeFocused()
+})
+
+test('unified import handles nested HTML, manual CSV mapping, repeated imports and recovery', async () => {
+  const open = () =>
+    page.getByRole('button', { name: 'Import & backup' }).click()
+  const file = () => page.getByLabel('Backup or nightTab file')
+  await open()
+  await file().setInputFiles({
+    name: 'bookmarks.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(
+      '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><H3>Parent</H3><DL><DT><H3>Child</H3><DL><DT><A HREF="https://fixture.test/a">Nested item</A></DL></DL></DL>',
+    ),
+  })
+  await expect(page.getByText(/Nested item.*Parent › Child/)).toBeVisible()
+  await page.getByRole('button', { name: 'Merge into current profile' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Parent › Child' }),
+  ).toBeVisible()
+  const csv = Buffer.from(
+    'Destino,Nombre,Carpeta,Orden\nhttps://fixture.test/a,Duplicate,Imported,2\nhttps://fixture.test/b,New entry,Imported,1',
+  )
+  const map = async () => {
+    await file().setInputFiles({
+      name: 'bookmarks.csv',
+      mimeType: 'text/csv',
+      buffer: csv,
+    })
+    for (const [field, column] of Object.entries({
+      url: 'Destino',
+      title: 'Nombre',
+      folder: 'Carpeta',
+      order: 'Orden',
+    }))
+      await page
+        .getByLabel('Map ' + field, { exact: true })
+        .selectOption(column)
+    await page.getByRole('button', { name: 'Preview mapped links' }).click()
+  }
+  await open()
+  await map()
+  await expect(page.getByText(/Duplicates: 1/)).toBeVisible()
+  if (process.env.TABDECK_WORKFLOW_SCREENSHOTS)
+    await page.screenshot({
+      path: 'docs/import-preview.png',
+      animations: 'disabled',
+    })
+  await page.getByRole('button', { name: 'Merge into current profile' }).click()
+  await expect(
+    page.getByRole('button', { name: 'New entry', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Duplicate', exact: true }),
+  ).toHaveCount(0)
+  await open()
+  await map()
+  await expect(page.getByText(/Duplicates: 2/)).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await open()
+  await file().setInputFiles({
+    name: 'broken.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('url,title\n"x,y'),
+  })
+  await expect(page.getByRole('alert')).toContainText('Transfer failed')
+  await expect(
+    page.getByRole('button', { name: 'Merge into current profile' }),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: 'Restore recovery point' }).click()
+  await expect(
+    page.getByRole('button', { name: 'New entry', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Nested item', exact: true }),
+  ).toBeVisible()
+})
+
+test('large workspace keeps off-screen artwork and the catalog unloaded', async () => {
+  const worker = context
+    .serviceWorkers()
+    .find((w) => w.url().startsWith(origin))!
+  await worker.evaluate(async () => {
+    const { deck } = (await chrome.storage.local.get('deck')) as {
+      deck: { profiles: { tiles: Record<string, unknown>[] }[] }
+    }
+    const profile = deck.profiles[0]
+    const original = profile.tiles[0]
+    profile.tiles = Array.from({ length: 1200 }, (_, i) => ({
+      ...original,
+      id: 'fixture-' + i,
+      title: 'Large fixture ' + i,
+      url: 'https://fixture.test/' + i,
+      image: { gallery: i === 1199 ? 'youtube.webp' : 'github.webp' },
+    }))
+    await chrome.storage.local.set({ deck })
+  })
+  const audit = await context.newCDPSession(page)
+  const requests = new Set<string>()
+  audit.on('Network.requestWillBeSent', (event) =>
+    requests.add(event.request.url),
+  )
+  await audit.send('Network.enable')
+  const start = performance.now()
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Large fixture 0', exact: true }),
+  ).toBeVisible()
+  console.log(
+    '1200 tiles, reload to first visible tile (ms): ' +
+      (performance.now() - start).toFixed(1),
+  )
+  await expect(
+    page
+      .getByRole('button', { name: 'Large fixture 1199', exact: true })
+      .locator('img'),
+  ).toHaveCount(0)
+  expect(
+    [...requests].some((url) =>
+      /appearance-editor|\/catalog\/|youtube\.webp/.test(url),
+    ),
+  ).toBe(false)
 })

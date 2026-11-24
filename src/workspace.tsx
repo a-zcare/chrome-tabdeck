@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type CSSProperties } from 'react'
+import { useMemo, useState, type DragEvent, type CSSProperties } from 'react'
 import type { Group, Profile, Tile } from './model'
 import { Cover, colors, useText } from './ui'
 const styleFor = (value: Tile['pos']): CSSProperties => ({
@@ -16,6 +16,8 @@ type Props = {
   editGroup: (group: Group) => void
   note: (id: string) => void
   editTile: (tile: Tile) => void
+  openSet: (group: Group) => void
+  move: (change: (profile: Profile) => void) => void
   editAppearance: (tile: Tile) => void
 }
 export function Workspace({
@@ -29,11 +31,23 @@ export function Workspace({
   note,
   editTile,
   editAppearance,
+  openSet,
+  move,
 }: Props) {
   const t = useText()
   const [drag, setDrag] = useState<Drag>()
   const layout = compact ? profile.compact : profile.layout
   const visible = (tile: Tile) => !focus || tile.favorite
+  const tileGroups = useMemo(() => {
+    const groups = new Map<string | undefined, Tile[]>()
+    for (const tile of profile.tiles) {
+      const existing = groups.get(tile.group)
+      if (existing) existing.push(tile)
+      else groups.set(tile.group, [tile])
+    }
+    return groups
+  }, [profile.tiles])
+
   const groupStyle = (group: Group | undefined, tile: Tile) => ({
     ...tile,
     style: { ...group?.style, ...tile.style },
@@ -73,7 +87,7 @@ export function Workspace({
       '.free',
     )
     const rect = container?.getBoundingClientRect()
-    update((p) => {
+    move((p) => {
       if (drag.type === 'group') {
         if (kind === 'group') reorder(p.groups, drag.id, before)
         const entry = p.groups.find((g) => g.id === drag.id)
@@ -166,6 +180,7 @@ export function Workspace({
     >
       <button
         className="tile"
+        data-tile-id={tile.id}
         aria-label={tile.title || tile.url}
         onClick={() => (edit ? editTile(tile) : open(tile))}
       >
@@ -196,13 +211,12 @@ export function Workspace({
       onDragOver={dragover}
       onDrop={(e) => drop(e)}
     >
-      {profile.tiles
-        .filter((t) => !t.group && visible(t))
+      {(tileGroups.get(undefined) ?? [])
+        .filter(visible)
         .map((t) => tileView(t))}
       {profile.groups.map((g) => {
-        const tiles = profile.tiles.filter(
-          (t) => t.group === g.id && visible(t),
-        )
+        const members = tileGroups.get(g.id) ?? []
+        const tiles = focus ? members.filter(visible) : members
         if (focus && !tiles.length) return null
         return (
           <section
@@ -224,6 +238,11 @@ export function Workspace({
                 {g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}
               </h2>
               <div className="button-row">
+                {members.some((tile) => tile.url) && (
+                  <button onClick={() => openSet(g)}>
+                    {t('Open tab set', 'Открыть набор вкладок')}
+                  </button>
+                )}
                 {g.note && (
                   <button onClick={() => note(g.note!)}>
                     {t('Note', 'Заметка')}
