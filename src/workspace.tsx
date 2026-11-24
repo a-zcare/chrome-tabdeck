@@ -224,9 +224,10 @@ export function Workspace({
           <button
             className="tile-appearance-action"
             aria-label={t('Appearance', 'Оформление') + ' · ' + tile.title}
+            title={t('Appearance', 'Оформление')}
             onClick={() => editAppearance(tile)}
           >
-            {t('Appearance', 'Оформление')}
+            ✎
           </button>
           {position(tile, 'tile')}
         </>

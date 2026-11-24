@@ -1,6 +1,6 @@
 {
   "name": "top-deck",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Custom Chrome new tab with visual bookmarks, notes, unified search, and Google Calendar.",
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
@@ -8,6 +8,7 @@
     "dev": "vite",
     "package": "npm run build && node scripts/package.mjs",
     "test:browser": "playwright test",
+    "screenshots:visual": "npm run build && node scripts/visual-review.mjs",
     "package:oauth": "npm run build && node scripts/oauth.mjs && node scripts/package.mjs"
   },
   "repository": {

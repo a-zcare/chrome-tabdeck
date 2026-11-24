@@ -17,7 +17,7 @@ import {
 import { extension } from "./storage";
 import { Check, useText } from "./ui";
 import { parseSearchQuery, removeSearchFilter, type SearchSource } from "./search-query";
-type Action = { label: string; run: () => void; detail?: string; url?: string };
+type Action = { label: string; run: () => void; detail?: string; url?: string; type?: SearchSource | 'web' };
 type Props = {
   className?: string
   deck: Deck;
@@ -173,6 +173,7 @@ export function Search({
             matchFor([tile.title, tile.url, ...tile.tags].join(" "), "tiles")
           )
             results.push({
+              type: 'tiles',
               label: tile.title,
               detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Home", "Дом") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
               url: tile.url || undefined,
@@ -189,6 +190,7 @@ export function Search({
           matchFor([note.title, note.body, ...note.tags].join(" "), "notes")
         )
           results.push({
+            type: 'notes',
             label: note.title,
             detail: t("Note", "Заметка"),
             run: () => openNote(note),
@@ -197,6 +199,7 @@ export function Search({
       for (const b of bookmarks)
         if (matchFor(b.title + " " + b.url, "bookmarks"))
           results.push({
+            type: 'bookmarks',
             label: b.title || b.url,
             detail: "Chrome",
             url: b.url,
@@ -211,6 +214,7 @@ export function Search({
           (cached) => cached.id === entry.id,
         );
         results.push({
+          type: entry.type,
           label: entry.title,
           url: entry.url,
           detail: `${entry.date} · ${entry.source}${cachedGoogle ? " · " + t("cached Google", "кэш Google") : ""}`,
@@ -231,6 +235,7 @@ export function Search({
       results.sort((a, b) => score(b) - score(a));
       if (!dateQuery())
         results.push({
+          type: 'web',
           label:
             t("Search the web for", "Искать в интернете") + " · " + parsed.text,
           run: () =>
@@ -247,6 +252,7 @@ export function Search({
     }
     if (needle && !parsed.range)
       results.push({
+        type: 'notes',
         label: t("New note", "Новая заметка") + " · " + parsed.text,
         run: () => newNote(parsed.text),
       });
@@ -367,13 +373,13 @@ export function Search({
                   aria-pressed={selectedSources === null}
                   onClick={() => setSelectedSources(null)}
                 >
-                  {t("Everything", "Всё")}
+                  {t("All", "Всё")}
                 </button>
                 <button
                   aria-expanded={sourceMenu}
                   onClick={() => setSourceMenu((v) => !v)}
                 >
-                  {t("Choose sources", "Выбрать источники")} ▾
+                  {deck.preferences.advancedSearch ? t("Choose sources", "Выбрать источники") : t("Source", "Источник")} ▾
                 </button>
                 {deck.preferences.advancedSearch && selectedSources && (
                   <button onClick={() => setSelectedSources(null)}>
@@ -381,7 +387,7 @@ export function Search({
                   </button>
                 )}
               </div>
-              {!deck.preferences.advancedSearch && sourceMenu && <select aria-label={t("Search source", "Источник поиска")} value={selectedSources?.[0] ?? ""} onChange={(event) => setSelectedSources(event.target.value ? [event.target.value as SearchSource] : null)}><option value="">{t("Everything", "Всё")}</option>{(["tiles","bookmarks","notes","events","birthdays","holidays"] as SearchSource[]).map((source) => <option key={source} value={source}>{t(...labels[source])}</option>)}</select>}
+              {!deck.preferences.advancedSearch && sourceMenu && <select aria-label={t("Search source", "Источник поиска")} value={selectedSources?.[0] ?? ""} onChange={(event) => setSelectedSources(event.target.value ? [event.target.value as SearchSource] : null)}><option value="">{t("All", "Всё")}</option>{(["tiles","bookmarks","notes","events","birthdays","holidays"] as SearchSource[]).map((source) => <option key={source} value={source}>{t(...labels[source])}</option>)}</select>}
               {deck.preferences.advancedSearch && sourceMenu && (
                 <div className="filters source-options">
                   {(
@@ -644,6 +650,7 @@ export function Search({
           <div role="listbox" id={uid}>
             {visible.map((a, i) => (
               <button
+                className="search-result"
                 type="button"
                 role="option"
                 aria-selected={i === selection}
@@ -652,8 +659,10 @@ export function Search({
                 onMouseEnter={() => setSelection(i)}
                 onClick={() => choose(i)}
               >
-                <span>{a.label}</span>
-                <small>{a.detail}</small>
+                <span className="search-result-icon" aria-hidden="true">{a.type==='tiles'?'▦':a.type==='bookmarks'?'↗':a.type==='notes'?'▤':a.type==='events'?'◷':a.type==='birthdays'?'♡':a.type==='holidays'?'✳':a.type==='web'?'⌕':'›'}</span>
+                <span className="search-result-title">{a.label}</span>
+                <small className="search-result-type">{a.type ? a.type==='web'?t('Web','Интернет'):t(...labels[a.type]) : command?t('Command','Команда'):a.detail}</small>
+                <small className="search-result-detail">{a.detail}</small>
               </button>
             ))}
           </div>

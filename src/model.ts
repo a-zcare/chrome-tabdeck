@@ -187,6 +187,7 @@ const profile = z.object({
   calendarCollapsed: z.boolean().default(false),
   calendarUnderBookmarks: z.boolean().default(true),
   calendarMode: z.enum(['today', 'week', 'month']).default('today'),
+  // Older saved profiles without an explicit size keep their previous compact appearance.
   tileSizing: sizing.default({ size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' }),
   showGroups: z.boolean().default(true),
   showClock: z.boolean().default(true),
@@ -469,7 +470,7 @@ export function defaults(): Deck {
     calendarCollapsed: false,
     calendarUnderBookmarks: true,
     calendarMode: 'today',
-    tileSizing: { size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' },
+    tileSizing: { size: 'large', width: 136, height: 148, gap: 12, columns: 'auto' },
     showGroups: true,
     showClock: true,
     showPanels: true,

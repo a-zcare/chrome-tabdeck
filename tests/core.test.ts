@@ -53,6 +53,7 @@ test('profile layout migration keeps chosen layouts and tile data', () => {
   profile.calendarCollapsed = undefined
   profile.calendarUnderBookmarks = undefined
   profile.calendarMode = undefined
+  profile.tileSizing = undefined
   const restored = deckSchema.parse(previous)
   assert.equal(restored.profiles[0].layout, 'grid')
   assert.equal(restored.profiles[0].compact, 'list')
@@ -61,7 +62,12 @@ test('profile layout migration keeps chosen layouts and tile data', () => {
   assert.equal(restored.profiles[0].calendarMode, 'today')
   assert.equal(restored.profiles[0].calendarUnderBookmarks, true)
   assert.equal(defaults().profiles[0].layout, 'compact')
+  assert.equal(defaults().profiles[0].tileSizing.size, 'large')
   assert.equal(restored.profiles[0].tileSizing.size, 'small')
+  assert.deepEqual(
+    [restored.profiles[0].tileSizing.width, restored.profiles[0].tileSizing.height, restored.profiles[0].tileSizing.gap],
+    [86, 92, 9],
+  )
   assert.equal(restored.profiles[0].showGroups, true)
 })
 
