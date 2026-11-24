@@ -29,10 +29,12 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   void chrome.storage.local.get(['deck', 'omniboxSources', 'google', 'holidays', 'ics']).then(async ({ deck, omniboxSources, google, holidays, ics }) => {
     const data = deckSchema.safeParse(deck).data
     if (!data) return suggest([])
-    const configured = Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks']
-    const allowed = new Set(configured.filter((key) => key === 'bookmarks' || key === 'tiles' || (data.preferences.sources as Record<string, boolean>)[key]))
-    const restrict = parsed.sources.length ? new Set(parsed.sources) : allowed
-    const sourceEnabled = (source: string) => source === 'birthdays' || source === 'holidays' ? allowed.has('events') && restrict.has(source) : allowed.has(source) && restrict.has(source)
+    const configured = new Set(Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks'])
+    const restrict = parsed.sources.length ? new Set(parsed.sources) : configured
+    const sourceEnabled = (source: string) => {
+      const setting = source === 'birthdays' || source === 'holidays' ? 'events' : source
+      return configured.has(setting) && (data.preferences.sources as Record<string, boolean>)[source] === true && (restrict.has(source) || restrict.has(setting))
+    }
     const activeProfile = data.profiles.find((p) => p.id === data.active) ?? data.profiles[0]
     const rawProfile = parsed.profile?.toLocaleLowerCase()
     const profileName = rawProfile ? ({ 'работа':'work','учёба':'study','учеба':'study','личное':'personal' } as Record<string,string>)[rawProfile] ?? rawProfile : undefined
