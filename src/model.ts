@@ -220,6 +220,8 @@ export const deckSchema = z
         weekday: z.boolean(),
       }),
       sources: z.record(z.enum(sources), z.boolean()),
+      searchDefaults: z.array(z.enum(sources)).optional(),
+      contextHints: z.boolean().optional(),
       shortcut: z.string(),
       pinnedShortcut: z.enum(['off', 'alt', 'shift']).optional(),
       sync: z.boolean(),

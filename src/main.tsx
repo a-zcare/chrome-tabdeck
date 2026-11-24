@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  canonicalURL,
   defaults,
   emptyLibrary,
   type VisualLibrary,
@@ -24,7 +25,7 @@ import {
   type Panel,
 } from './model'
 import { localImageRefs, visualOf } from './appearance'
-import { readDeck, watchDeck, mutateDeck, extension } from './storage'
+import { readDeck, watchDeck, mutateDeck, extension, recover } from './storage'
 import {
   readCalendar,
   calendarEntries,
@@ -40,7 +41,7 @@ import { Search } from './search'
 import { Agenda, CalendarView, Today } from './calendar-ui'
 import { GroupEditor, NoteEditor, TileEditor } from './editor'
 import type { Format } from './import-source'
-import { QuickAdd, TabSet } from './everyday'
+import { QuickAdd, SaveTabs, TabSet } from './everyday'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -57,11 +58,13 @@ const TransferUI = lazy(() =>
   import('./transfer-ui').then((module) => ({ default: module.TransferUI })),
 )
 const AppearanceEditor = lazy(() => import('./appearance-editor'))
+const Help = lazy(() => import('./help'))
 type Dialog =
-  | { kind: 'settings' | 'profiles' }
+  | { kind: 'settings' | 'profiles' | 'help'; initialTab?: string }
   | { kind: 'transfer'; initial?: Format }
   | { kind: 'quick'; tile: Tile }
   | { kind: 'tab-set'; group: Group }
+  | { kind: 'save-tabs'; tabs: chrome.tabs.Tab[] }
   | { kind: 'calendar'; date?: string; forceDay?: boolean }
   | { kind: 'event'; entry: Entry }
   | { kind: 'tile' | 'appearance'; tile: Tile }
@@ -95,7 +98,7 @@ function App() {
   if (!ready)
     return (
       <main className="loading">
-        {fatal ? 'TabDeck · Workspace storage could not be read.' : 'TabDeck'}
+        {fatal ? <RecoveryPage /> : 'TabDeck'}
       </main>
     )
   return (
@@ -103,6 +106,16 @@ function App() {
       <Shell deck={deck} setDeck={setDeck} />
     </Lang.Provider>
   )
+}
+function RecoveryPage() {
+  const [status,setStatus]=useState('')
+  const [readable,setReadable]=useState<number>()
+  useEffect(()=>{void chrome.storage.local.get(['deck','recovery']).then(({deck,recovery})=>{
+    const count=(value:unknown)=>value&&typeof value==='object'&&'profiles' in value&&Array.isArray(value.profiles)?value.profiles.reduce((n,p)=>n+(p&&typeof p==='object'&&'tiles' in p&&Array.isArray(p.tiles)?p.tiles.length:0),0):0
+    setReadable(count(deck)); if(!count(deck)) setReadable(count(recovery))
+  }).catch(()=>setStatus('TabDeck cannot read local extension storage.'))},[])
+  const download=async()=>{const values=await chrome.storage.local.get(['deck','recovery','failedDeck']);const blob=new Blob([JSON.stringify({format:'tabdeck-recovery-diagnostic-v1',deck:values.deck,recovery:values.recovery,failedDeck:values.failedDeck},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tabdeck-recovery.json';a.click();URL.revokeObjectURL(a.href);setStatus('Available workspace data exported. Keep this file private.')}
+  return <main className="loading stack recovery"><h1>TabDeck · Recovery</h1><p>Workspace settings could not be read. Your original data has not been overwritten.</p><p>Readable tile records: {readable ?? 'checking…'}</p><div className="button-row"><button onClick={()=>location.reload()}>Retry startup</button><button onClick={()=>void download().catch((e)=>setStatus(String(e)))}>Export available data</button><button onClick={()=>void recover().then(()=>location.reload()).catch((e)=>setStatus(String(e)))}>Restore last working copy</button></div><p role="status">{status}</p></main>
 }
 function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const t = useText()
@@ -113,6 +126,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     profileId: string
     tiles: Tile[]
   }>()
+  const [undoBulk,setUndoBulk]=useState<{profileId:string;tiles:Tile[]}>()
   const [draft, setDraft] = useState<{ base: Deck; data: Deck }>()
   const [dialog, setDialog] = useState<Dialog>()
   const [activeOverlay, setOverlay] = useState<Panel>()
@@ -292,6 +306,11 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           })
       }
     }, tiles.length > 1)
+  }
+  const bulkApply = (ids:string[], change:{group:string;tag:string;fill:string;border:string}) => {
+    const before=profile.tiles.filter((tile)=>ids.includes(tile.id)).map((tile)=>structuredClone(tile))
+    setUndoBulk({profileId:profile.id,tiles:before})
+    update((d)=>{const owner=d.profiles.find((p)=>p.id===profile.id);if(!owner)return;for(const tile of owner.tiles.filter((entry)=>ids.includes(entry.id))){tile.group=change.group||undefined;if(change.tag&&!tile.tags.includes(change.tag))tile.tags.push(change.tag);tile.style.fill=change.fill;tile.style.border=change.border;if(tile.appearance&&tile.appearance.background.kind!=='image')tile.appearance.background.color=change.fill}},true)
   }
   const newNote = (title = '') =>
     setDialog({ kind: 'note', note: { id: id(), title, body: '', tags: [] } })
@@ -528,6 +547,14 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
       fail(e)
     }
   }
+  const saveOpenTabs = async () => {
+    try {
+      const granted = await chrome.permissions.request({ permissions: ['tabs'] })
+      if (!granted) return setMessage(t('Allow tab access to choose open tabs.', 'Разрешите доступ к вкладкам, чтобы выбрать страницы.'))
+      const tabs = (await chrome.tabs.query({ currentWindow: true })).filter((tab) => tab.id !== undefined && tab.url && safeURL(tab.url))
+      setDialog({ kind: 'save-tabs', tabs })
+    } catch (error) { fail(error) }
+  }
   const next = calendarEntries(working, data, {
     from: day,
     to: plus(day, 30),
@@ -641,9 +668,12 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
             <Search
               deck={working}
               profile={profile}
+              setProfile={switchProfile}
               data={data}
               day={day}
               bookmarks={links}
+              bookmarksAvailable={bookmarks.allowed}
+              openSettings={() => setDialog({kind:'settings',initialTab:'calendar'})}
               openTile={openTile}
               openNote={(n) => openNote(n.id)}
               newNote={newNote}
@@ -660,6 +690,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   {t('Save page', 'Сохранить страницу')}
                 </button>
               )}
+              {extension && <button onClick={() => void saveOpenTabs()}>{t('Save open tabs to a group','Сохранить вкладки в группу')}</button>}
               <button className="primary" onClick={() => quick()}>
                 {t('Add site', 'Добавить сайт')}
               </button>
@@ -693,6 +724,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   {t('Undo group appearance', 'Отменить оформление группы')}
                 </button>
               )}
+              {undoBulk?.profileId===profile.id && <button onClick={()=>{const saved=undoBulk.tiles;update((d)=>{const owner=d.profiles.find((p)=>p.id===undoBulk.profileId);if(!owner)return;for(const original of saved){const index=owner.tiles.findIndex((tile)=>tile.id===original.id);if(index>=0)owner.tiles[index]=structuredClone(original)}},true);setUndoBulk(undefined)}}>{t('Undo bulk change','Отменить массовое изменение')} ({undoBulk.tiles.length})</button>}
               {draft && (
                 <>
                   <button
@@ -808,6 +840,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                     <button onClick={finishOnboarding}>
                       {t('Skip setup', 'Пропустить настройку')}
                     </button>
+                    <button onClick={() => setDialog({kind:'help'})}>{t('Show the quick tour','Пройти краткое обучение')}</button>
                   </div>
                 </section>
               )}
@@ -879,6 +912,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                 editAppearance={(tile) =>
                   setDialog({ kind: 'appearance', tile })
                 }
+                bulkApply={bulkApply}
               />
               {focus && (
                 <section className="panel">
@@ -953,8 +987,11 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           updateProfile={updateProfile}
           data={data}
           fail={fail}
+          help={() => setDialog({kind:'help'})}
+          initialTab={dialog.initialTab}
         />
       )}
+      {dialog?.kind === 'help' && <Suspense fallback={null}><Help close={close}/></Suspense>}
       {dialog?.kind === 'transfer' && (
         <Suspense fallback={null}>
           <TransferUI
@@ -998,6 +1035,17 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           }}
         />
       )}
+      {dialog?.kind === 'save-tabs' && <SaveTabs tabs={dialog.tabs} profiles={deck.profiles} close={close} save={(profileId,name,tabs)=>{
+        const owner=deck.profiles.find((p)=>p.id===profileId)
+        if(!owner) return {added:0,skipped:tabs.length}
+        const groupId=id(), existing=new Set(owner.tiles.map((tile)=>canonicalURL(tile.url)))
+        const fresh:chrome.tabs.Tab[]=[]; let skipped=0
+        for(const tab of tabs){const key=canonicalURL(tab.url??'');if(!key||existing.has(key)){skipped++;continue}existing.add(key);fresh.push(tab)}
+        const added=fresh.length
+        update((d)=>{const p=d.profiles.find((entry)=>entry.id===profileId);if(!p)return;p.groups.push({id:groupId,name,collapsed:false,style:{},pos:{...pos(p.groups.length),w:12,h:5}});for(const tab of fresh){const url=tab.url??'';const tile=newTile(tab.title||url,url,p.tiles.length);tile.group=groupId;p.tiles.push(tile)}},true)
+        setMessage(t('Saved: '+added+' · skipped duplicates: '+skipped,'Сохранено: '+added+' · пропущено дубликатов: '+skipped))
+        return {added,skipped}
+      }}/>}
       {dialog?.kind === 'calendar' && (
         <Modal title={t('Calendar', 'Календарь')} close={close}>
           <CalendarView

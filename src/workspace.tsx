@@ -1,6 +1,6 @@
 import { useMemo, useState, type DragEvent, type CSSProperties } from 'react'
 import type { Group, Profile, Tile } from './model'
-import { Cover, colors, useText } from './ui'
+import { Check, Cover, colors, useText } from './ui'
 const styleFor = (value: Tile['pos']): CSSProperties => ({
   gridColumn: `${value.x + 1} / span ${value.w}`,
   gridRow: `${value.y + 1} / span ${value.h}`,
@@ -19,6 +19,7 @@ type Props = {
   openSet: (group: Group) => void
   move: (change: (profile: Profile) => void) => void
   editAppearance: (tile: Tile) => void
+  bulkApply: (ids: string[], change: { group: string; tag: string; fill: string; border: string }) => void
 }
 export function Workspace({
   profile,
@@ -31,11 +32,16 @@ export function Workspace({
   note,
   editTile,
   editAppearance,
+  bulkApply,
   openSet,
   move,
 }: Props) {
   const t = useText()
   const [drag, setDrag] = useState<Drag>()
+  const [selectMode,setSelectMode]=useState(false)
+  const [selected,setSelected]=useState<Set<string>>(new Set())
+  const [bulk,setBulk]=useState({group:'',tag:'',fill:'#24344d',border:'#a4f0ce'})
+  const [preview,setPreview]=useState(false)
   const layout = compact ? profile.compact : profile.layout
   const visible = (tile: Tile) => !focus || tile.favorite
   const tileGroups = useMemo(() => {
@@ -182,6 +188,7 @@ export function Workspace({
         className="tile"
         data-tile-id={tile.id}
         aria-label={tile.title || tile.url}
+        style={preview&&selected.has(tile.id)?{outline:`2px solid ${bulk.border}`,background:bulk.fill}:undefined}
         onClick={() => (edit ? editTile(tile) : open(tile))}
       >
         <Cover tile={groupStyle(group, tile)} />
@@ -191,6 +198,7 @@ export function Workspace({
           </span>
         )}
       </button>
+      {edit && selectMode && <Check label={tile.title} value={selected.has(tile.id)} set={(on)=>setSelected((old)=>{const next=new Set(old);if(on)next.add(tile.id);else next.delete(tile.id);return next})}/>}
       {edit && (
         <>
           <button
@@ -211,6 +219,7 @@ export function Workspace({
       onDragOver={dragover}
       onDrop={(e) => drop(e)}
     >
+      {edit && <div className="bulk-toolbar" style={{gridColumn:'1 / -1'}}><button aria-pressed={selectMode} onClick={()=>{setSelectMode((v)=>!v);setSelected(new Set());setPreview(false)}}>{selectMode?t('Done selecting','Завершить выбор'):t('Select tiles','Выбрать плитки')}</button>{selectMode&&<><strong>{t('Selected','Выбрано')}: {selected.size}</strong><label>{t('Group','Группа')}<select value={bulk.group} onChange={(e)=>setBulk({...bulk,group:e.target.value})}><option value="">{t('No group','Без группы')}</option>{profile.groups.map((g)=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{t('Add tag','Добавить тег')}<input value={bulk.tag} onChange={(e)=>setBulk({...bulk,tag:e.target.value})}/></label><label>{t('Background','Фон')}<input aria-label="Bulk background" type="color" value={bulk.fill} onChange={(e)=>setBulk({...bulk,fill:e.target.value})}/></label><label>{t('Border','Рамка')}<input aria-label="Bulk border" type="color" value={bulk.border} onChange={(e)=>setBulk({...bulk,border:e.target.value})}/></label><button disabled={!selected.size} onClick={()=>setPreview((v)=>!v)}>{preview?t('Cancel preview','Отменить просмотр'):t('Preview','Предпросмотр')}</button>{preview&&<button className="primary" onClick={()=>{bulkApply([...selected],bulk);setPreview(false);setSelected(new Set());setSelectMode(false)}}>{t('Apply to','Применить к')} {selected.size}</button>}</>}</div>}
       {(tileGroups.get(undefined) ?? [])
         .filter(visible)
         .map((t) => tileView(t))}

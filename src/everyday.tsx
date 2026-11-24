@@ -166,3 +166,33 @@ export function TabSet({
     </Modal>
   )
 }
+
+export function SaveTabs({ tabs, profiles, close, save }: {
+  tabs: chrome.tabs.Tab[]
+  profiles: Profile[]
+  close: () => void
+  save: (profileId: string, name: string, selected: chrome.tabs.Tab[]) => { added: number; skipped: number }
+}) {
+  const t = useText()
+  const [selected, setSelected] = useState(() => new Set(tabs.map((tab) => tab.id!)))
+  const [profile, setProfile] = useState(profiles[0]?.id ?? '')
+  const [name, setName] = useState('Open tabs')
+  const known = new Set(profiles.find((p) => p.id === profile)?.tiles.map((tile) => canonicalURL(tile.url)) ?? [])
+  let duplicates = 0
+  for (const tab of tabs) if (selected.has(tab.id!)) {
+    const key = canonicalURL(tab.url ?? '')
+    if (!key || known.has(key)) duplicates++
+    else known.add(key)
+  }
+  return (
+    <Modal title={t('Save open tabs to a group','Сохранить открытые вкладки в группу')} close={close}>
+      <div className="stack">
+        <label>{t('Group name','Название группы')}<input value={name} onChange={(e)=>setName(e.target.value)} /></label>
+        <label>{t('Profile','Профиль')}<select value={profile} onChange={(e)=>setProfile(e.target.value)}>{profiles.map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <div className="import-table">{tabs.map((tab)=><Check key={tab.id} label={tab.title || tab.url || ''} value={selected.has(tab.id!)} set={(on)=>setSelected((old)=>{const next=new Set(old);if(on)next.add(tab.id!);else next.delete(tab.id!);return next})}/>)}</div>
+        <p>{t('Selected','Выбрано')}: {selected.size} · {t('Duplicates will be skipped','Дубликаты будут пропущены')}: {duplicates}</p>
+        <button className="primary" disabled={!name.trim()||!selected.size} onClick={()=>{save(profile,name.trim(),tabs.filter((tab)=>selected.has(tab.id!)));close()}}>{t('Save group','Сохранить группу')}</button>
+      </div>
+    </Modal>
+  )
+}

@@ -91,14 +91,11 @@ export async function mutateDeck(
 export async function recover() {
   if (!extension) throw new Error('Recovery is available in Chrome.')
   await navigator.locks.request('tabdeck-deck', async () => {
-    const parsed = deckSchema.safeParse(
-      (await chrome.storage.local.get('recovery')).recovery,
-    )
+    const { recovery, deck: current } = await chrome.storage.local.get(['recovery', storageKey])
+    const parsed = deckSchema.safeParse(recovery)
     if (!parsed.success) throw new Error('No recovery point.')
-    await chrome.storage.local.set({
-      deck: parsed.data,
-      recovery: await readDeck(),
-    })
+    const previous = deckSchema.safeParse(current)
+    await chrome.storage.local.set({ deck: parsed.data, recovery: previous.success ? previous.data : recovery, ...(previous.success ? {} : { failedDeck: current }) })
   })
 }
 let database: Promise<IDBDatabase> | undefined

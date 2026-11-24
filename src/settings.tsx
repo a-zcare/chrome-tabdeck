@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { panels, sources, type Deck, type Profile } from './model'
 import { Check, Modal, Options, useText } from './ui'
 import { CalendarSettings } from './calendar-ui'
@@ -19,6 +19,8 @@ export function Settings({
   data,
   day,
   fail,
+  help,
+  initialTab,
 }: {
   deck: Deck
   profile: Profile
@@ -28,11 +30,15 @@ export function Settings({
   data: Awaited<ReturnType<typeof readCalendar>>
   day: string
   fail: (e: unknown) => void
+  help: () => void
+  initialTab?: string
 }) {
   const t = useText()
   const pref = deck.preferences
-  const [tab, setTab] = useState('appearance')
+  const [tab, setTab] = useState(initialTab ?? 'appearance')
   const [zone, setZone] = useState(pref.zone)
+  const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles','bookmarks'])
+  useEffect(() => { if (globalThis.chrome?.storage?.local) void globalThis.chrome.storage.local.get('omniboxSources').then((value) => { if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources) }) }, [])
   return (
     <Modal title={t('Settings', 'Настройки')} close={close}>
       <nav className="button-row">
@@ -41,6 +47,7 @@ export function Settings({
           ['panels', t('Panels', 'Панели')],
           ['search', t('Search & clock', 'Поиск и часы')],
           ['calendar', t('Calendar', 'Календарь')],
+          ['help', t('Help', 'Помощь')],
         ].map(([key, label]) => (
           <button
             key={key}
@@ -323,6 +330,12 @@ export function Settings({
             </select>
           </label>
           <h3>{t('Search sources', 'Источники поиска')}</h3>
+          <p className="muted">{t('Default search area; leave all unchecked for all enabled sources.','Область поиска по умолчанию. Если ничего не выбрано, ищутся все включённые источники.')}</p>
+          {sources.map((key,i)=><Check key={'default-'+key} value={pref.searchDefaults?.includes(key)??false} label={t('Default: '+['Tiles','Chrome bookmarks','Notes','Birthdays','Holidays','Events'][i],'По умолчанию: '+['Плитки','Закладки Chrome','Заметки','Дни рождения','Праздники','События'][i])} set={(v)=>update((d)=>{const next=new Set(d.preferences.searchDefaults??[]);if(v)next.add(key);else next.delete(key);d.preferences.searchDefaults=[...next]})}/>)}
+          <Check label={t('Show contextual search examples','Показывать подсказки в поиске')} value={pref.contextHints??true} set={(v)=>update((d)=>{d.preferences.contextHints=v})}/>
+          <h3>td · {t('Address bar search','Поиск в адресной строке')}</h3>
+          <p className="muted">{t('Tiles and Chrome bookmarks are enabled by default. Notes and cached events can be added here.','Плитки и закладки Chrome включены по умолчанию. Здесь можно добавить заметки и кэшированные события.')}</p>
+          {(['tiles','bookmarks','notes','events'] as const).map((key)=>{const labels:Record<string,[string,string]>={tiles:['Tiles','Плитки'],bookmarks:['Chrome bookmarks','Закладки Chrome'],notes:['Notes','Заметки'],events:['Cached events','События из кэша']};return <Check key={'omnibox-'+key} label={t(...labels[key])} value={omniboxSources.includes(key)} set={(v)=>{const next=new Set(omniboxSources);if(v)next.add(key);else next.delete(key);setOmniboxSources([...next]);if(globalThis.chrome?.storage?.local)void globalThis.chrome.storage.local.set({omniboxSources:[...next]})}}/>})}
           {sources.map((key, i) => (
             <Check
               key={key}
@@ -367,6 +380,13 @@ export function Settings({
           fail={fail}
         />
       )}
+      {tab === 'help' && <section className="stack">
+        <p>{t('Quick tour, search examples, keyboard controls, import and recovery instructions.','Краткое обучение, примеры поиска, клавиши, инструкции по импорту и восстановлению.')}</p>
+        <button className="primary" onClick={help}>{t('Start or repeat quick tour','Запустить или повторить обучение')}</button>
+        <h3>{t('Search examples','Примеры поиска')}</h3><p>заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · &gt; новая заметка</p>
+        <h3>{t('Keyboard','Клавиатура')}</h3><p>↑ / ↓ · Enter · Escape · {pref.shortcut}</p>
+        <p>{t('Import opens from the Transfer button. Preview rows and duplicate decisions before applying. Backups include local pictures; restore from Settings → Backup.','Импорт откройте кнопкой переноса. До применения проверьте предпросмотр и правила дубликатов. Резервная копия включает локальные картинки; восстановление доступно в Настройки → Резервная копия.')}</p>
+      </section>}
     </Modal>
   )
 }

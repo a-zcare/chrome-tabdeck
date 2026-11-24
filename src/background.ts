@@ -20,6 +20,45 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 chrome.action.onClicked.addListener((tab) => {
   void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {})
 })
+chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+  const query = text.trim().toLocaleLowerCase()
+  if (!query) return suggest([])
+  void chrome.storage.local.get(['deck', 'omniboxSources', 'google', 'holidays', 'ics']).then(async ({ deck, omniboxSources, google, holidays, ics }) => {
+    const data = deckSchema.safeParse(deck).data
+    if (!data) return suggest([])
+    const allowed = Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks']
+    const items: chrome.omnibox.SuggestResult[] = []
+    const profiles = data.profiles
+    if (allowed.includes('tiles')) for (const profile of profiles) for (const tile of profile.tiles) {
+      if (tile.url && `${tile.title} ${tile.url}`.toLocaleLowerCase().includes(query)) items.push({ content: tile.url, description: `${escapeOmnibox(tile.title)} <dim>· ${escapeOmnibox(profile.name)}</dim>` })
+    }
+    if (allowed.includes('notes')) for (const note of data.notes) if (`${note.title} ${note.body} ${note.tags.join(' ')}`.toLocaleLowerCase().includes(query)) items.push({ content: `notes: ${text}`, description: `${escapeOmnibox(note.title)} <dim>· TabDeck note</dim>` })
+    if (allowed.includes('events')) {
+      const cached = [
+        ...(google && typeof google === 'object' && 'entries' in google && Array.isArray(google.entries) ? google.entries : []),
+        ...(Array.isArray(ics) ? ics : []),
+        ...(holidays && typeof holidays === 'object' ? Object.values(holidays).flatMap((v) => v && typeof v === 'object' && 'entries' in v && Array.isArray(v.entries) ? v.entries : []) : []),
+      ] as { title?: string; date?: string; source?: string }[]
+      for (const event of cached) if (`${event.title ?? ''} ${event.date ?? ''} ${event.source ?? ''}`.toLocaleLowerCase().includes(query)) items.push({ content: `calendar: ${query}`, description: `${escapeOmnibox(event.title ?? 'Calendar event')} <dim>· cached</dim>` })
+    }
+    if (allowed.includes('bookmarks') && await chrome.permissions.contains({ permissions: ['bookmarks'] })) {
+      const walk = (nodes: chrome.bookmarks.BookmarkTreeNode[]) => { for (const node of nodes) { if (node.url && `${node.title} ${node.url}`.toLocaleLowerCase().includes(query)) items.push({ content: node.url, description: `${escapeOmnibox(node.title)} <dim>· Chrome</dim>` }); if (node.children) walk(node.children) } }
+      try { walk(await chrome.bookmarks.getTree()) } catch { /* optional permission can be revoked while searching */ }
+    }
+    suggest(items.slice(0, 6))
+  }).catch(() => suggest([]))
+})
+chrome.omnibox.onInputEntered.addListener((text, disposition) => {
+  const url = /^https?:\/\//i.test(text) ? text : ''
+  if (url) {
+    const create = disposition === 'currentTab' ? chrome.tabs.update({ url }) : chrome.tabs.create({ url, active: disposition !== 'newBackgroundTab' })
+    void create
+    return
+  }
+  const target = chrome.runtime.getURL('index.html?search=' + encodeURIComponent(text))
+  void chrome.tabs.create({ url: target, active: disposition !== 'newBackgroundTab' })
+})
+const escapeOmnibox = (value: string) => value.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || message !== 'active-page') return
   const windowId = sender.tab?.windowId

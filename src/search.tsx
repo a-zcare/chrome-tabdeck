@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from "react";
 import {
   calendarEntries,
   readCalendar,
   refreshGoogle,
   type Entry,
-} from './calendar'
-import { plus, validRange, type Range } from './dates'
+} from "./calendar";
+import { plus, validRange, type Range } from "./dates";
 import {
   safeURL,
   sources,
@@ -13,28 +13,45 @@ import {
   type Profile,
   type Tile,
   type Note,
-} from './model'
-import { Check, Options, useText } from './ui'
-type Action = { label: string; run: () => void; detail?: string; url?: string }
+} from "./model";
+import { extension } from "./storage";
+import { Check, useText } from "./ui";
+import { parseSearchQuery, type SearchSource } from "./search-query";
+type Action = { label: string; run: () => void; detail?: string; url?: string };
 type Props = {
-  deck: Deck
-  profile: Profile
-  data: Awaited<ReturnType<typeof readCalendar>>
-  day: string
-  bookmarks: { title: string; url: string }[]
-  openTile: (t: Tile) => void
-  openNote: (n: Note) => void
-  newNote: (title: string) => void
-  openEvent: (e: Entry) => void
-  actions: Action[]
-  fail: (e: unknown) => void
-}
+  deck: Deck;
+  profile: Profile;
+  setProfile: (id: string) => void;
+  data: Awaited<ReturnType<typeof readCalendar>>;
+  day: string;
+  bookmarks: { title: string; url: string }[];
+  openTile: (t: Tile) => void;
+  bookmarksAvailable: boolean;
+  openSettings: () => void;
+  openNote: (n: Note) => void;
+  newNote: (title: string) => void;
+  openEvent: (e: Entry) => void;
+  actions: Action[];
+  fail: (e: unknown) => void;
+};
+const labels: Record<SearchSource, [string, string]> = {
+  tiles: ["Tiles", "Плитки"],
+  bookmarks: ["Chrome bookmarks", "Закладки Chrome"],
+  notes: ["Notes", "Заметки"],
+  events: ["Calendar events", "События календаря"],
+  birthdays: ["Birthdays", "Дни рождения"],
+  holidays: ["Holidays", "Праздники"],
+  commands: ["Commands", "Команды"],
+};
 export function Search({
   deck,
   profile,
+  setProfile,
   data,
   day,
   bookmarks,
+  bookmarksAvailable,
+  openSettings,
   openTile,
   openNote,
   newNote,
@@ -42,146 +59,205 @@ export function Search({
   actions,
   fail,
 }: Props) {
-  const t = useText()
-  const uid = useId()
-  const input = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState(false)
-  const [selection, setSelection] = useState(-1)
-  const [busy, setBusy] = useState(false)
-  const [kind, setKind] = useState<(typeof sources)[number] | 'all'>('all')
-  const [tag, setTag] = useState('')
-  const [group, setGroup] = useState('')
-  const [favorites, setFavorites] = useState(false)
-  const [recent, setRecent] = useState(false)
-  const [later, setLater] = useState(false)
-  const [range, setRange] = useState<Range>()
-  const phrase = query
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[?!.]+$/, '')
-  const tomorrow = [
-    'завтра',
-    'tomorrow',
-    'что у меня завтра',
-    'what do i have tomorrow',
-    'what is on tomorrow',
-  ].includes(phrase)
-  const today = ['сегодня', 'today'].includes(phrase)
-  const week = ['следующие 7 дней', 'next 7 days'].includes(phrase)
-  const dateQuery = tomorrow || today || week
-  const activeRange = tomorrow
-    ? { from: plus(day, 1), to: plus(day, 1) }
-    : today
-      ? { from: day, to: day }
-      : week
-        ? { from: day, to: plus(day, 6) }
-        : (range ?? { from: day, to: plus(day, 6) })
-  const command = query.startsWith('>')
-  const needle = (command ? query.slice(1) : dateQuery ? '' : query)
-    .trim()
-    .toLocaleLowerCase()
+  const t = useText(),
+    uid = useId(),
+    input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState(
+      () => new URLSearchParams(location.search).get("search") ?? "",
+    ),
+    [expanded, setExpanded] = useState(() =>
+      new URLSearchParams(location.search).has("search"),
+    ),
+    [selection, setSelection] = useState(-1);
+  const [busy, setBusy] = useState(false),
+    [selectedSources, setSelectedSources] = useState<SearchSource[] | null>(
+      () =>
+        deck.preferences.searchDefaults?.length
+          ? deck.preferences.searchDefaults
+          : null,
+    );
+  const [sourceMenu, setSourceMenu] = useState(false),
+    [allProfiles, setAllProfiles] = useState(false);
+  const [showExamples, setShowExamples] = useState(false);
+  const [tag, setTag] = useState(""),
+    [group, setGroup] = useState(""),
+    [favorites, setFavorites] = useState(false),
+    [recent, setRecent] = useState(false),
+    [later, setLater] = useState(false),
+    [range, setRange] = useState<Range>();
+  const parsed = parseSearchQuery(query),
+    command = parsed.command;
+  const queryText = parsed.text.toLocaleLowerCase();
+  const activeRange =
+    parsed.range === "tomorrow"
+      ? { from: plus(day, 1), to: plus(day, 1) }
+      : parsed.range === "today"
+        ? { from: day, to: day }
+        : parsed.range === "week"
+          ? { from: day, to: plus(day, 6) }
+          : (range ?? { from: day, to: plus(day, 6) });
+  const needle = command
+    ? query
+        .replace(/^\s*>\s*/, "")
+        .trim()
+        .toLocaleLowerCase()
+    : queryText;
   const match = (value: string) =>
+    !needle ||
     needle
       .split(/\s+/)
-      .every((word) => value.toLocaleLowerCase().includes(word))
+      .every((word) => value.toLocaleLowerCase().includes(word));
+  const matchFor = (value: string, source: SearchSource) => {
+    const words = [parsed.terms?.[source], parsed.text]
+      .filter(Boolean)
+      .join(" ")
+      .trim()
+      .toLocaleLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    return (
+      !words.length ||
+      words.every((word) => value.toLocaleLowerCase().includes(word))
+    );
+  };
+  const activeTag = parsed.tag || tag;
   const tagMatch = (values: string[]) =>
-    !tag || values.some((v) => v.toLowerCase() === tag.toLowerCase())
+    !activeTag ||
+    values.some((v) => v.toLowerCase() === activeTag.toLowerCase());
+  const enabled = deck.preferences.sources;
+  const selected: SearchSource[] = parsed.sources.length
+    ? parsed.sources
+    : (selectedSources ?? [...sources]);
   const show = (source: (typeof sources)[number]) =>
-    deck.preferences.sources[source] &&
-    (kind === 'all' || kind === source) &&
-    (!dateQuery || ['events', 'birthdays', 'holidays'].includes(source)) &&
-    (!range ||
-      source === 'events' ||
-      source === 'birthdays' ||
-      source === 'holidays') &&
-    (!(favorites || recent || later || group) || source === 'tiles') &&
-    (!tag || source === 'tiles' || source === 'notes')
-  const results: Action[] = []
-  if (command) results.push(...actions.filter((a) => match(a.label)))
-  else if (expanded) {
-    if (show('tiles'))
-      for (const tile of profile.tiles) {
-        if (
-          tagMatch(tile.tags) &&
-          (!group || group === tile.group) &&
-          (!favorites || tile.favorite) &&
-          (!later || tile.later) &&
-          (!recent || (tile.opened ?? 0) >= Date.now() - 7 * 86400000) &&
-          match([tile.title, tile.url, ...tile.tags].join(' '))
-        )
-          results.push({
-            label: tile.title,
-            detail: t('Tile', 'Плитка'),
-            url: tile.url || undefined,
-            run: () => openTile(tile),
-          })
-      }
-    if (show('notes'))
+    enabled[source] &&
+    selected.includes(source) &&
+    ((!parsed.range && !range) ||
+      ["events", "birthdays", "holidays"].includes(source)) &&
+    (!(favorites || recent || later || group) || source === "tiles") &&
+    (!activeTag || source === "tiles" || source === "notes");
+  const results: Action[] = [];
+  if (command) {
+    results.push(...actions.filter((a) => match(a.label)));
+  } else if (expanded) {
+    const profileAliases: Record<string, string> = {
+      работа: "work",
+      учёба: "study",
+      учеба: "study",
+      личное: "personal",
+    };
+    const wantedProfile = parsed.profile
+      ? (profileAliases[parsed.profile.toLocaleLowerCase()] ??
+        parsed.profile.toLocaleLowerCase())
+      : undefined;
+    const owners =
+      allProfiles || parsed.profile
+        ? deck.profiles.filter(
+            (p) =>
+              !wantedProfile ||
+              [p.name, p.id].some(
+                (n) => n.toLocaleLowerCase() === wantedProfile,
+              ),
+          )
+        : [profile];
+    if (show("tiles"))
+      for (const owner of owners)
+        for (const tile of owner.tiles) {
+          if (
+            tagMatch(tile.tags) &&
+            (!group || group === tile.group) &&
+            (!favorites || tile.favorite) &&
+            (!later || tile.later) &&
+            (!recent || (tile.opened ?? 0) >= Date.now() - 7 * 86400000) &&
+            matchFor([tile.title, tile.url, ...tile.tags].join(" "), "tiles")
+          )
+            results.push({
+              label: tile.title,
+              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Personal", "Личное") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
+              url: tile.url || undefined,
+              run: () => {
+                if (owner.id !== profile.id) setProfile(owner.id);
+                openTile(tile);
+              },
+            });
+        }
+    if (show("notes"))
       for (const note of deck.notes)
         if (
           tagMatch(note.tags) &&
-          match([note.title, note.body, ...note.tags].join(' '))
+          matchFor([note.title, note.body, ...note.tags].join(" "), "notes")
         )
           results.push({
             label: note.title,
-            detail: t('Note', 'Заметка'),
+            detail: t("Note", "Заметка"),
             run: () => openNote(note),
-          })
-    if (show('bookmarks'))
+          });
+    if (show("bookmarks"))
       for (const b of bookmarks)
-        if (match(b.title + ' ' + b.url))
+        if (matchFor(b.title + " " + b.url, "bookmarks"))
           results.push({
             label: b.title || b.url,
-            detail: 'Chrome',
+            detail: "Chrome",
             url: b.url,
-            run: () => window.open(b.url, '_blank', 'noopener,noreferrer'),
-          })
+            run: () => window.open(b.url, "_blank", "noopener,noreferrer"),
+          });
     for (const entry of calendarEntries(deck, data, activeRange))
-      if (show(entry.type) && match(entry.title + ' ' + entry.source))
+      if (
+        show(entry.type) &&
+        matchFor(entry.title + " " + entry.source, entry.type)
+      ) {
+        const cachedGoogle = data.google.entries.some(
+          (cached) => cached.id === entry.id,
+        );
         results.push({
           label: entry.title,
           url: entry.url,
-          detail: entry.date + ' · ' + entry.source,
+          detail: `${entry.date} · ${entry.source}${cachedGoogle ? " · " + t("cached Google", "кэш Google") : ""}`,
           run: () => openEvent(entry),
-        })
-    if (needle) {
-      const score = (item: Action) => {
-        if (item.label.trim().toLocaleLowerCase() === needle) return 2
-        if (
-          item.url &&
-          safeURL(item.url) &&
-          new URL(item.url).hostname
-            .replace(/^www\./, '')
-            .toLocaleLowerCase() === needle.replace(/^www\./, '')
-        )
-          return 1
-        return 0
+        });
       }
-      results.sort((a, b) => score(b) - score(a))
-    }
-    if (needle && !dateQuery)
-      results.push(
-        {
-          label: t('New note', 'Новая заметка') + ' · ' + query,
-          run: () => newNote(query),
-        },
-        {
-          label: t('Search with Google', 'Искать в Google'),
+    if (needle) {
+      const score = (item: Action) =>
+        item.label.trim().toLocaleLowerCase() === needle
+          ? 2
+          : item.url &&
+              safeURL(item.url) &&
+              new URL(item.url).hostname
+                .replace(/^www\./, "")
+                .toLocaleLowerCase() === needle.replace(/^www\./, "")
+            ? 1
+            : 0;
+      results.sort((a, b) => score(b) - score(a));
+      if (!dateQuery())
+        results.push({
+          label:
+            t("Search the web for", "Искать в интернете") + " · " + parsed.text,
           run: () =>
             window.open(
-              'https://www.google.com/search?q=' + encodeURIComponent(query),
-              '_blank',
-              'noopener,noreferrer',
+              "https://www.google.com/search?q=" +
+                encodeURIComponent(parsed.text),
+              "_blank",
+              "noopener,noreferrer",
             ),
-        },
-      )
+        });
+    }
+    function dateQuery() {
+      return !!parsed.range;
+    }
+    if (needle && !parsed.range)
+      results.push({
+        label: t("New note", "Новая заметка") + " · " + parsed.text,
+        run: () => newNote(parsed.text),
+      });
   }
-  const visible = results.slice(0, 30)
-  const choose = (i: number) => {
-    visible[i]?.run()
-    setExpanded(false)
-  }
+  const visible = results.slice(0, 30),
+    choose = (i: number) => {
+      visible[i]?.run();
+      setExpanded(false);
+    };
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("search"))
+      input.current?.focus();
+  }, []);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (
@@ -190,35 +266,44 @@ export function Search({
         e.metaKey ||
         e.altKey ||
         e.key !== deck.preferences.shortcut ||
-        document.querySelector('dialog[open]')
-      )
-        return
-      if (
+        document.querySelector("dialog[open]") ||
         (e.target as HTMLElement | null)?.closest(
-          'input,textarea,select,[contenteditable]',
+          "input,textarea,select,[contenteditable]",
         )
       )
-        return
-      e.preventDefault()
-      input.current?.focus()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [deck.preferences.shortcut])
+        return;
+      e.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [deck.preferences.shortcut]);
   useEffect(
     () => setSelection(-1),
-    [query, kind, tag, group, favorites, recent, later, range],
-  )
-  const google = data.google
-  const coverage =
-    google.coverage && google.zone === deck.preferences.zone
-      ? `${google.coverage.from} → ${google.coverage.to}`
-      : '—'
+    [
+      query,
+      selectedSources,
+      tag,
+      group,
+      favorites,
+      recent,
+      later,
+      range,
+      allProfiles,
+    ],
+  );
+  const google = data.google,
+    coverage =
+      google.coverage && google.zone === deck.preferences.zone
+        ? `${google.coverage.from} → ${google.coverage.to}`
+        : "—";
+  const sourceNames = (list: SearchSource[]) =>
+    list.map((s) => t(...labels[s])).join(", ");
   return (
     <div
       className="search"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false)
+        if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
       }}
     >
       <label className="search-box">
@@ -226,45 +311,45 @@ export function Search({
         <input
           ref={input}
           role="combobox"
-          aria-label={t('Search workspace', 'Поиск по рабочему пространству')}
+          aria-label={t("Search workspace", "Поиск по рабочему пространству")}
           aria-expanded={expanded}
           aria-controls={uid}
           aria-activedescendant={
-            expanded && visible[selection] ? uid + '-' + selection : undefined
+            expanded && visible[selection] ? uid + "-" + selection : undefined
           }
           value={query}
           onFocus={() => setExpanded(true)}
           onChange={(e) => {
-            setQuery(e.target.value)
-            setExpanded(true)
+            setQuery(e.target.value);
+            setExpanded(true);
           }}
           placeholder={t(
-            'Search anything or type >',
-            'Поиск или команда через >',
+            "Search anything or type >",
+            "Поиск или команда через >",
           )}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              setExpanded(false)
-              input.current?.blur()
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setExpanded(false);
+              input.current?.blur();
             }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              setExpanded(true)
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setExpanded(true);
               setSelection((i) =>
                 visible.length
                   ? i < 0
-                    ? e.key === 'ArrowDown'
+                    ? e.key === "ArrowDown"
                       ? 0
                       : visible.length - 1
-                    : (i + (e.key === 'ArrowDown' ? 1 : -1) + visible.length) %
+                    : (i + (e.key === "ArrowDown" ? 1 : -1) + visible.length) %
                       visible.length
                   : 0,
-              )
+              );
             }
-            if (e.key === 'Enter' && expanded) {
-              e.preventDefault()
-              choose(Math.max(0, selection))
+            if (e.key === "Enter" && expanded) {
+              e.preventDefault();
+              choose(Math.max(0, selection));
             }
           }}
         />
@@ -274,24 +359,192 @@ export function Search({
         <div className="search-pop">
           {!command && (
             <>
-              <div className="filters">
-                <Options
-                  value={kind}
-                  items={['all', ...sources]}
-                  set={setKind}
-                  label={t('Type', 'Тип')}
+              <div className="search-scope">
+                <strong>{t("What to search", "Что искать")}</strong>
+                <button
+                  aria-pressed={selectedSources === null}
+                  onClick={() => setSelectedSources(null)}
+                >
+                  {t("Everything", "Всё")}
+                </button>
+                <button
+                  aria-expanded={sourceMenu}
+                  onClick={() => setSourceMenu((v) => !v)}
+                >
+                  {t("Choose sources", "Выбрать источники")} ▾
+                </button>
+                {selectedSources && (
+                  <button onClick={() => setSelectedSources(null)}>
+                    {t("Reset filters", "Сбросить фильтры")} ×
+                  </button>
+                )}
+              </div>
+              {sourceMenu && (
+                <div className="filters source-options">
+                  {(
+                    [
+                      "tiles",
+                      "bookmarks",
+                      "notes",
+                      "events",
+                      "birthdays",
+                      "holidays",
+                      "commands",
+                    ] as SearchSource[]
+                  ).map((s) => (
+                    <Check
+                      key={s}
+                      label={t(...labels[s])}
+                      value={selectedSources?.includes(s) ?? s !== "commands"}
+                      set={(v) =>
+                        setSelectedSources((old) => {
+                          const next = new Set<SearchSource>(
+                            old ??
+                              ([
+                                "tiles",
+                                "bookmarks",
+                                "notes",
+                                "events",
+                                "birthdays",
+                                "holidays",
+                              ] as SearchSource[]),
+                          );
+                          if (v) next.add(s);
+                          else next.delete(s);
+                          return Array.from(next);
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="search-chips">
+                {selectedSources?.map((s) => (
+                  <button
+                    key={"selected-" + s}
+                    onClick={() =>
+                      setSelectedSources(
+                        (old) => old?.filter((item) => item !== s) ?? null,
+                      )
+                    }
+                  >
+                    {t(...labels[s])} ×
+                  </button>
+                ))}
+                {parsed.sources.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() =>
+                      setQuery(
+                        query
+                          .replace(
+                            /(?:заметки|notes|закладки|bookmarks|календарь|calendar):\s*(?:"[^"]+"|'[^']+'|[^\s]+)/gi,
+                            "",
+                          )
+                          .trim(),
+                      )
+                    }
+                  >
+                    {t(...labels[s])} ×
+                  </button>
+                ))}
+                {parsed.tag && (
+                  <button
+                    onClick={() =>
+                      setQuery(query.replace(/(?:тег|tag):[^\s]+/gi, "").trim())
+                    }
+                  >
+                    #{parsed.tag} ×
+                  </button>
+                )}
+                {parsed.profile && (
+                  <button
+                    onClick={() =>
+                      setQuery(
+                        query
+                          .replace(/(?:профиль|profile):[^\s]+/gi, "")
+                          .trim(),
+                      )
+                    }
+                  >
+                    {parsed.profile} ×
+                  </button>
+                )}
+              </div>
+              {extension &&
+                selected.includes("bookmarks") &&
+                !bookmarksAvailable && (
+                  <p className="muted">
+                    {t(
+                      "Chrome bookmarks need permission.",
+                      "Для поиска по закладкам Chrome нужно разрешение.",
+                    )}{" "}
+                    <button
+                      onClick={() =>
+                        void chrome.permissions
+                          .request({ permissions: ["bookmarks"] })
+                          .catch(fail)
+                      }
+                    >
+                      {t("Allow bookmarks", "Разрешить закладки")}
+                    </button>
+                  </p>
+                )}
+              {selected.includes("events") && !data.google.selected.length && (
+                <p className="muted">
+                  {t(
+                    "Google Calendar is not connected. Local birthdays, holidays and imported calendars remain searchable.",
+                    "Google Календарь не подключён. Локальные дни рождения, праздники и импортированные календари доступны.",
+                  )}{" "}
+                  <button onClick={openSettings}>
+                    {t("Calendar settings", "Настройки календаря")}
+                  </button>
+                </p>
+              )}
+              <div className="button-row search-profile">
+                <Check
+                  label={t("Current profile", "Текущий профиль")}
+                  value={!allProfiles}
+                  set={() => setAllProfiles(false)}
                 />
+                <Check
+                  label={t("All profiles", "Все профили")}
+                  value={allProfiles}
+                  set={() => setAllProfiles(true)}
+                />
+              </div>
+              {deck.preferences.contextHints !== false &&
+                (!query && !showExamples ? (
+                  <p className="muted search-examples">
+                    {t(
+                      "Everything · Notes · Calendar",
+                      "Всё · Заметки · Календарь",
+                    )}{" "}
+                    ·{" "}
+                    <button onClick={() => setShowExamples(true)}>
+                      {t("Query examples", "Примеры запросов")}
+                    </button>
+                  </p>
+                ) : (
+                  <p className="muted search-examples">
+                    {t(
+                      "Examples: notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note · What do I have tomorrow?",
+                      "Примеры: заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка · Что у меня завтра?",
+                    )}
+                  </p>
+                ))}
+              <div className="filters">
                 <label>
-                  {t('Tag', 'Тег')}
+                  {t("Tag", "Тег")}
                   <input value={tag} onChange={(e) => setTag(e.target.value)} />
                 </label>
                 <label>
-                  {t('Group', 'Группа')}
+                  {t("Group", "Группа")}
                   <select
                     value={group}
                     onChange={(e) => setGroup(e.target.value)}
                   >
-                    <option value="">{t('All', 'Все')}</option>
+                    <option value="">{t("All", "Все")}</option>
                     {profile.groups.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -300,29 +553,34 @@ export function Search({
                   </select>
                 </label>
                 <Check
-                  label={t('Favorites', 'Избранное')}
+                  label={t("Favorites", "Избранное")}
                   value={favorites}
                   set={setFavorites}
                 />
                 <Check
-                  label={t('Recent', 'Недавние')}
+                  label={t("Recent", "Недавние")}
                   value={recent}
                   set={setRecent}
                 />
                 <Check
-                  label={t('Read later', 'На потом')}
+                  label={t("Read later", "На потом")}
                   value={later}
                   set={setLater}
                 />
               </div>
               <div className="button-row">
                 {[
-                  [t('Today', 'Сегодня'), 0, 0],
-                  [t('Tomorrow', 'Завтра'), 1, 1],
-                  [t('Next 7 days', 'Следующие 7 дней'), 0, 6],
+                  [t("Today", "Сегодня"), 0, 0],
+                  [t("Tomorrow", "Завтра"), 1, 1],
+                  [t("Next 7 days", "Следующие 7 дней"), 0, 6],
                 ].map(([label, a, b]) => (
                   <button
                     key={label}
+                    aria-pressed={
+                      parsed.range ===
+                        (a === 1 ? "tomorrow" : b === 0 ? "today" : "week") ||
+                      (!!range && !parsed.range)
+                    }
                     onClick={() =>
                       setRange({ from: plus(day, +a), to: plus(day, +b) })
                     }
@@ -331,15 +589,15 @@ export function Search({
                   </button>
                 ))}
                 <button onClick={() => setRange(undefined)}>
-                  {t('Clear dates', 'Очистить даты')}
+                  {t("Clear dates", "Очистить даты")}
                 </button>
               </div>
               <div className="filters">
                 <label>
-                  {t('From', 'С')}
+                  {t("From", "С")}
                   <input
                     type="date"
-                    value={range?.from ?? ''}
+                    value={range?.from ?? ""}
                     onChange={(e) =>
                       setRange({
                         from: e.target.value,
@@ -349,10 +607,10 @@ export function Search({
                   />
                 </label>
                 <label>
-                  {t('Through', 'По')}
+                  {t("Through", "По")}
                   <input
                     type="date"
-                    value={range?.to ?? ''}
+                    value={range?.to ?? ""}
                     onChange={(e) =>
                       setRange({
                         from: range?.from || e.target.value,
@@ -365,26 +623,31 @@ export function Search({
               <p className="muted">
                 {validRange(activeRange)
                   ? `${activeRange.from} → ${activeRange.to} · ${deck.preferences.zone}`
-                  : t('Invalid date range', 'Некорректный диапазон')}{' '}
-                · {t('Cached Google coverage', 'Кэш Google')}: {coverage}
+                  : t("Invalid date range", "Некорректный диапазон")}{" "}
+                · {t("Google cache", "Кэш Google")}: {coverage}
               </p>
               {!!google.selected.length && (
                 <button
                   disabled={busy || !validRange(activeRange)}
                   onClick={() => {
-                    setBusy(true)
+                    setBusy(true);
                     void refreshGoogle(activeRange, deck.preferences.zone)
                       .catch(fail)
-                      .finally(() => setBusy(false))
+                      .finally(() => setBusy(false));
                   }}
                 >
                   {t(
-                    'Refresh Google for this range',
-                    'Обновить Google за этот период',
+                    "Refresh Google for this range",
+                    "Обновить Google за этот период",
                   )}
                 </button>
               )}
             </>
+          )}
+          {command && (
+            <p className="muted">
+              {t("Commands mode", "Режим команд")} · {sourceNames(["commands"])}
+            </p>
           )}
           <div role="listbox" id={uid}>
             {visible.map((a, i) => (
@@ -392,7 +655,7 @@ export function Search({
                 type="button"
                 role="option"
                 aria-selected={i === selection}
-                id={uid + '-' + i}
+                id={uid + "-" + i}
                 key={i}
                 onMouseEnter={() => setSelection(i)}
                 onClick={() => choose(i)}
@@ -410,12 +673,12 @@ export function Search({
                   .catch(fail)
               }
             >
-              {t('Copy selected URL', 'Скопировать выбранный URL')}
+              {t("Copy selected URL", "Скопировать выбранный URL")}
             </button>
           )}
-          {!visible.length && <p>{t('No results', 'Ничего не найдено')}</p>}
+          {!visible.length && <p>{t("No results", "Ничего не найдено")}</p>}
         </div>
       )}
     </div>
-  )
+  );
 }

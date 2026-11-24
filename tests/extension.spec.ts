@@ -45,11 +45,13 @@ test.beforeEach(async () => {
   await cp(resolve('dist'), join(root, 'extension'), { recursive: true })
   if (
     test.info().title.startsWith('real Chrome bookmark') ||
-    test.info().title.startsWith('live holiday')
+    test.info().title.startsWith('live holiday') ||
+    test.info().title.startsWith('save open tabs')
   ) {
     const path = join(root, 'extension', 'manifest.json')
     const manifest = JSON.parse(await readFile(path, 'utf8'))
     manifest.permissions.push('bookmarks')
+    if (test.info().title.startsWith('save open tabs')) manifest.permissions.push('tabs')
     manifest.optional_permissions = manifest.optional_permissions.filter(
       (p: string) => p !== 'bookmarks',
     )
@@ -832,4 +834,34 @@ test('large workspace keeps off-screen artwork and the catalog unloaded', async 
       /appearance-editor|\/catalog\/|youtube\.webp/.test(url),
     ),
   ).toBe(false)
+})
+
+test('search source picker, text scopes, all profiles and repeatable help tour', async () => {
+  await page.getByRole('button',{name:'Skip setup'}).click()
+  await page.evaluate(async()=>{const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;deck.notes.push({id:'fixture-note',title:'Интервью prep',body:'Linux deployment notes',tags:['devops']});const study=deck.profiles.find((p:any)=>p.id==='study');study.tiles.push({...structuredClone(deck.profiles[0].tiles[0]),id:'study-github',title:'Study GitHub',url:'https://github.com/study-fixture',group:undefined});await chrome.storage.local.set({deck})})
+  await page.reload();await expect(page.getByRole('heading',{name:'Workspace'})).toBeVisible()
+  const search=page.getByRole('combobox',{name:'Search workspace'});await search.fill('заметки: интервью');await expect(page.getByRole('option',{name:/Интервью prep/})).toBeVisible()
+  await search.fill('профиль:Учёба github');await expect(page.getByRole('option',{name:/Study GitHub/})).toBeVisible()
+  await search.fill('тег:devops linux');await expect(page.getByRole('option',{name:/Интервью prep/})).toBeVisible()
+  await search.fill('github');await page.getByRole('button',{name:'Choose sources'}).click()
+  await page.getByRole('checkbox',{name:'Notes'}).uncheck();await page.getByRole('checkbox',{name:'Chrome bookmarks'}).uncheck();await page.getByRole('checkbox',{name:'Tiles'}).check();await page.getByRole('checkbox',{name:'Events'}).uncheck();await page.getByLabel('All profiles').check()
+  await expect(page.getByRole('option',{name:/Study GitHub/})).toBeVisible()
+  if(process.env.TABDECK_WORKFLOW_SCREENSHOTS)await page.screenshot({path:'docs/search-scope.png',animations:'disabled'})
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Help',exact:true}).click();await page.getByRole('button',{name:'Start or repeat quick tour'}).click()
+  await expect(page.getByRole('heading',{name:'Bring your workspace'})).toBeVisible()
+  if(process.env.TABDECK_WORKFLOW_SCREENSHOTS)await page.screenshot({path:'docs/quick-tour.png',animations:'disabled'})
+  await page.getByRole('button',{name:'Next'}).click();await expect(page.getByRole('heading',{name:'Add your first site'})).toBeVisible();await page.getByRole('button',{name:'Restart tour'}).click();await expect(page.getByText('Step 1 / 4')).toBeVisible()
+})
+
+test('bulk tile preview preserves identity and can be undone',async()=>{
+  await page.getByRole('button',{name:'Skip setup'}).click();await page.getByRole('button',{name:'Customize'}).click();await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
+  await page.getByRole('button',{name:'Apply changes'}).click();await expect(page.getByRole('button',{name:'Customize'})).toBeVisible();const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
+})
+
+test('save open tabs to a group keeps tabs open and skips duplicate URLs',async()=>{
+  const one=await context.newPage();await one.goto('https://example.com/one',{waitUntil:'domcontentloaded'});const two=await context.newPage();await two.goto('https://example.com/one',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Skip setup'}).click();await page.getByRole('button',{name:'Save open tabs to a group'}).click();const dialog=page.getByRole('dialog',{name:'Save open tabs to a group'});await dialog.getByLabel('Group name').fill('Research set');await dialog.getByLabel('Profile').selectOption('study');await expect(dialog.getByRole('checkbox',{name:'Example Domain'})).toHaveCount(2);await expect(dialog.getByText(/Duplicates will be skipped: 1/)).toBeVisible();await dialog.getByRole('button',{name:'Save group'}).click();await expect(page.getByText('Saved: 1 · skipped duplicates: 1')).toBeVisible();await expect(one).toHaveURL(/example\.com\/one/);await expect(two).toHaveURL(/example\.com\/one/);await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='study');return p.tiles.filter((x:any)=>x.group&&p.groups.some((g:any)=>g.id===x.group&&g.name==='Research set')).map((x:any)=>x.url)})).toEqual(['https://example.com/one']);await one.close();await two.close()
+})
+
+test('corrupt workspace shows recovery screen and restores the last valid copy',async()=>{
+  await page.getByRole('button',{name:'Skip setup'}).click();await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');await chrome.storage.local.set({deck:{broken:true},recovery:deck})});await page.reload();await expect(page.getByRole('heading',{name:'TabDeck · Recovery'})).toBeVisible();await expect(page.getByText('Readable tile records: 6')).toBeVisible();await page.getByRole('button',{name:'Restore last working copy'}).click();await expect(page.getByRole('heading',{name:'Workspace'})).toBeVisible();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
 })
