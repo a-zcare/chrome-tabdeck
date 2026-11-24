@@ -1,8 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { panels, sources, type Deck, type Profile } from './model'
-import { Check, Modal, Options, useText } from './ui'
+import { defaults, defaultTheme, id, panels, sources, type Deck, type Profile } from './model'
+import { Check, Modal, useText } from './ui'
 import { CalendarSettings } from './calendar-ui'
 import type { readCalendar } from './calendar'
+
 export const themeColors: Record<string, [string, string, string]> = {
   dark: ['#101622', '#edf3ff', '#a4f0ce'],
   light: ['#e9eff7', '#14223a', '#16664e'],
@@ -11,12 +12,29 @@ export const themeColors: Record<string, [string, string, string]> = {
   midnight: ['#111827', '#e5eaf4', '#8bb8ff'],
   paper: ['#f2ead8', '#382b1f', '#71511c'],
 }
+const themeLabels: Record<string, [string, string]> = {
+  graphite: ['Graphite', 'Графит'], neon: ['Neon', 'Неон'],
+  midnight: ['Midnight', 'Полночь'], paper: ['Paper', 'Бумага'],
+  light: ['Light', 'Светлая'], dark: ['Dark', 'Тёмная'], system: ['System', 'Как в системе'],
+}
+const getProfile = (deck: Deck): Profile => deck.profiles.find((p) => p.id === deck.active)!
+const profileLabel = (profile: Profile, t: ReturnType<typeof useText>) => {
+  if (profile.id === 'work' && profile.name === 'work') return t('Work', 'Работа')
+  if (profile.id === 'study' && profile.name === 'study') return t('Study', 'Учёба')
+  if ((profile.id === 'personal' && profile.name === 'personal') || profile.id === 'home') return t('Home', 'Дом')
+  return profile.name
+}
+const sectionFor = (value?: string) => ({
+  appearance: 'appearance', panels: 'sidebar', search: 'general', transfer: 'import',
+  about: 'help', calendar: 'calendar',
+}[value ?? ''] ?? value ?? 'layout')
+
 export function Settings({
   deck,
-  profile,
+  profile: initialProfile,
   close,
-  update,
-  updateProfile,
+  save,
+  preview,
   data,
   day,
   fail,
@@ -27,8 +45,8 @@ export function Settings({
   deck: Deck
   profile: Profile
   close: () => void
-  update: (fn: (d: Deck) => void) => void
-  updateProfile: (fn: (p: Profile) => void) => void
+  save: (deck: Deck) => void | Promise<void>
+  preview: (deck?: Deck) => void
   data: Awaited<ReturnType<typeof readCalendar>>
   day: string
   fail: (e: unknown) => void
@@ -37,395 +55,201 @@ export function Settings({
   transfer: () => void
 }) {
   const t = useText()
-  const pref = deck.preferences
-  const [tab, setTab] = useState(initialTab ?? 'appearance')
-  const [zone, setZone] = useState(pref.zone)
-  const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles','bookmarks'])
-  useEffect(() => { if (globalThis.chrome?.storage?.local) void globalThis.chrome.storage.local.get('omniboxSources').then((value) => { if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources) }) }, [])
+  const [working, setWorking] = useState(() => structuredClone(deck))
+  const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState(sectionFor(initialTab ?? 'layout'))
+  const [zone, setZone] = useState(working.preferences.zone)
+  const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles', 'bookmarks'])
+  const profile = getProfile(working)
+  const pref = working.preferences
+  const update = (change: (d: Deck) => void) => {
+    const next = structuredClone(working)
+    change(next)
+    setWorking(next)
+    preview(next)
+  }
+  const updateProfile = (change: (p: Profile) => void) => update((d) => change(getProfile(d)))
+
+  useEffect(() => {
+    if (!globalThis.chrome?.storage?.local) return
+    void chrome.storage.local.get('omniboxSources').then((value) => {
+      if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources)
+    })
+  }, [])
+
+  useEffect(() => {
+    const reveal = () => {
+      const nav = document.querySelector<HTMLElement>('.settings-nav')
+      const item = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+      if (nav && item) nav.scrollLeft = Math.max(0, item.offsetLeft - nav.offsetLeft - (nav.clientWidth - item.clientWidth) / 2)
+    }
+    reveal()
+    addEventListener('resize', reveal)
+    return () => removeEventListener('resize', reveal)
+  }, [tab])
+
+  const resetSection = () => {
+    const base = defaults()
+    update((d) => {
+      const target = getProfile(d)
+      const defaultProfile = base.profiles[0]
+      if (tab === 'layout') {
+        target.layout = 'compact'
+        target.compact = 'compact'
+        target.tileSizing = { size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' }
+      } else if (tab === 'appearance') target.theme = structuredClone(defaultTheme)
+      else if (tab === 'sidebar') {
+        target.panels = structuredClone(defaultProfile.panels)
+        target.calendarUnderBookmarks = true
+        target.calendarMode = 'today'
+      } else if (tab === 'general') {
+        const defaultsForPreferences = base.preferences
+        d.preferences.language = 'en'
+        d.preferences.hour24 = defaultsForPreferences.hour24
+        d.preferences.monday = defaultsForPreferences.monday
+        d.preferences.zone = defaultsForPreferences.zone
+        d.preferences.clock = structuredClone(defaultsForPreferences.clock)
+        d.preferences.sources = structuredClone(defaultsForPreferences.sources)
+        d.preferences.searchDefaults = undefined
+        d.preferences.shortcut = defaultsForPreferences.shortcut
+        d.preferences.pinnedShortcut = 'off'
+      }
+    })
+    if (tab === 'general') {
+      setZone('Europe/Riga')
+      setOmniboxSources(['tiles', 'bookmarks'])
+    }
+  }
+
+  const closeWithoutSaving = () => {
+    preview(undefined)
+    close()
+  }
+  const commit = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      if (globalThis.chrome?.storage?.local) await chrome.storage.local.set({ omniboxSources })
+      await save(working)
+      preview(undefined)
+      close()
+    } catch (error) {
+      fail(error)
+      setSaving(false)
+    }
+  }
+  const openTransfer = () => {
+    preview(undefined)
+    close()
+    transfer()
+  }
+  const createProfile = () => update((d) => {
+    const base = structuredClone(getProfile(d))
+    base.id = id()
+    base.name = t('New profile', 'Новый профиль')
+    base.tiles = []
+    base.groups = []
+    base.expandedBookmarks = []
+    base.bookmarksCollapsed = false
+    base.calendarCollapsed = false
+    d.profiles.push(base)
+    d.active = base.id
+  })
+  const nav = [
+    ['layout', t('Layout', 'Раскладка')],
+    ['appearance', t('Appearance', 'Оформление')],
+    ['sidebar', t('Sidebar', 'Боковая панель')],
+    ['profiles', t('Profiles', 'Профили')],
+    ['general', t('General', 'Общие')],
+    ['import', t('Import & backup', 'Импорт и копии')],
+    ['help', t('Help', 'Помощь')],
+  ] as const
+
   return (
-    <Modal title={t('Settings', 'Настройки')} close={close} className="settings-modal settings-drawer">
-      <div className="settings-body"><nav className="settings-nav">
-        {[
-          ['appearance', t('Appearance', 'Оформление')],
-          ['panels', t('Layout & panels', 'Раскладка и панели')],
-          ['search', t('Search & clock', 'Поиск и часы')],
-          ['calendar', t('Calendar', 'Календарь')],
-          ['help', t('Help', 'Помощь')],
-          ['transfer', t('Import & backup', 'Импорт и копии')],
-          ['about', t('About extension', 'О расширении')],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={tab === key}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="settings-content">
-      {tab === 'appearance' && (
-        <section className="form-grid">
-          <Options
-            label={t('Language', 'Язык')}
-            value={pref.language}
-            items={['en', 'ru']}
-            set={(v) =>
-              update((d) => {
-                d.preferences.language = v
-              })
-            }
-          />
-          <div className="theme-swatches" role="group" aria-label={t('Theme previews','Предпросмотр тем')}>
-            {(['graphite','neon','midnight','paper','light','dark','system'] as const).map((mode)=><button type="button" key={mode} aria-pressed={profile.theme.mode===mode} onClick={()=>updateProfile((p)=>{p.theme.mode=mode})} title={mode}><span style={{background:themeColors[mode==='system'?'graphite':mode][0]}}/><span style={{background:themeColors[mode==='system'?'graphite':mode][2]}}/><small>{mode}</small></button>)}
-          </div>
-          <details className="settings-details">
-            <summary>{t('Custom colors and surface', 'Свои цвета и оформление')}</summary>
-            <div className="form-grid">
-          <Options
-            label={t('Theme', 'Тема')}
-            value={profile.theme.mode}
-            items={[
-              'dark',
-              'light',
-              'system',
-              'custom',
-              'neon',
-              'graphite',
-              'midnight',
-              'paper',
-            ]}
-            set={(v) =>
-              updateProfile((p) => {
-                p.theme.mode = v
-              })
-            }
-          />
-          {profile.theme.mode === 'custom' &&
-            (['bg', 'ink', 'accent'] as const).map((key, i) => (
-              <label key={key}>
-                {
-                  [
-                    t('Background', 'Фон'),
-                    t('Text', 'Текст'),
-                    t('Accent', 'Акцент'),
-                  ][i]
-                }
-                <input
-                  type="color"
-                  value={profile.theme[key]}
-                  onChange={(e) => {
-                    const color = e.target.value
-                    updateProfile((p) => {
-                      p.theme[key] = color
-                    })
-                  }}
-                />
-              </label>
-            ))}
-          <label>
-            {t('Theme border', 'Рамка темы')}
-            <input
-              type="color"
-              value={profile.theme.surface?.border ?? '#41506a'}
-              onChange={(e) => {
-                const border = e.target.value
-                updateProfile((p) => {
-                  p.theme.surface = { ...p.theme.surface, border }
-                })
-              }}
-            />
-          </label>
-          {(['opacity', 'padding'] as const).map((key, index) => (
-            <label key={key}>
-              {index
-                ? t('Theme padding', 'Отступ темы')
-                : t('Panel opacity', 'Прозрачность панелей')}
-              <input
-                type="range"
-                min={index ? 0 : 10}
-                max={index ? 32 : 100}
-                value={profile.theme.surface?.[key] ?? (index ? 14 : 100)}
-                onChange={(e) => {
-                  const value = +e.target.value
-                  updateProfile((p) => {
-                    p.theme.surface = { ...p.theme.surface, [key]: value }
-                  })
-                }}
-              />
-            </label>
-          ))}
-          <Check
-            label={t('Theme shadows', 'Тени темы')}
-            value={profile.theme.surface?.shadow ?? false}
-            set={(shadow) =>
-              updateProfile((p) => {
-                p.theme.surface = { ...p.theme.surface, shadow }
-              })
-            }
-          />
+    <Modal title={t('Settings', 'Настройки')} close={closeWithoutSaving} className="settings-modal settings-drawer">
+      <div className="settings-body">
+        <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
+          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}</button>)}
+        </nav>
+        <div className="settings-content">
+          {tab === 'layout' && <section className="stack settings-section">
+            <header className="section-title-row"><div><h3>{t('Layout', 'Раскладка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
+            <label>{t('Tile layout', 'Вид плиток')}<select aria-label={t('Tile layout', 'Вид плиток')} value={profile.layout === 'list' ? 'list' : profile.layout === 'free' ? 'free' : 'tiles'} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.layout = value === 'list' ? 'list' : value === 'free' ? 'free' : 'compact'; if (value !== 'free') p.compact = value === 'list' ? 'list' : 'compact' }) }}><option value="tiles">{t('Tiles', 'Плитки')}</option><option value="list">{t('List', 'Список')}</option><option value="free">{t('Free placement', 'Свободная раскладка')}</option></select></label>
+            <label>{t('Tile size', 'Размер плиток')}<select aria-label={t('Tile size', 'Размер плиток')} value={profile.tileSizing.size} onChange={(e) => { const size = e.target.value as Profile['tileSizing']['size']; updateProfile((p) => { p.tileSizing.size = size }) }}><option value="small">{t('Small', 'Маленькие')}</option><option value="medium">{t('Medium', 'Средние')}</option><option value="large">{t('Large', 'Большие')}</option><option value="custom">{t('Custom', 'Свой размер')}</option></select></label>
+            {profile.tileSizing.size === 'custom' && <div className="form-grid custom-size-fields">{(['width', 'height', 'gap'] as const).map((key) => <label key={key}>{key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')}<input aria-label={key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')} type="number" min={key === 'gap' ? 0 : 48} max={280} value={profile.tileSizing[key]} onChange={(e) => { const value = Math.max(key === 'gap' ? 0 : 48, Math.min(280, +e.target.value || 0)); updateProfile((p) => { p.tileSizing[key] = value }) }} /></label>)}</div>}
+            <label>{t('Columns', 'Колонки')}<select aria-label={t('Columns', 'Колонки')} value={profile.tileSizing.columns === 'auto' ? 'auto' : 'fixed'} onChange={(e) => { const mode = e.target.value; updateProfile((p) => { p.tileSizing.columns = mode === 'auto' ? 'auto' : typeof p.tileSizing.columns === 'number' ? p.tileSizing.columns : 4 }) }}><option value="auto">{t('Auto', 'Авто')}</option><option value="fixed">{t('Fixed number', 'Заданное число')}</option></select></label>
+            {profile.tileSizing.columns !== 'auto' && <label>{t('Number of columns', 'Число колонок')}<select aria-label={t('Number of columns', 'Число колонок')} value={profile.tileSizing.columns} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.tileSizing.columns = value }) }}>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select></label>}
+            {profile.tileSizing.columns === 'auto' && <p className="muted setting-hint">{t('Auto — the number of columns follows the window width.', 'Авто — число колонок зависит от ширины окна.')}</p>}
+            <div className="tile-sizing-preview" aria-label={t('Live preview', 'Предпросмотр')} style={{ '--td-tile-width': (profile.tileSizing.size === 'custom' ? profile.tileSizing.width : profile.tileSizing.size === 'small' ? 72 : profile.tileSizing.size === 'medium' ? 96 : 136) + 'px', '--td-tile-height': (profile.tileSizing.size === 'custom' ? profile.tileSizing.height : profile.tileSizing.size === 'small' ? 82 : profile.tileSizing.size === 'medium' ? 108 : 148) + 'px', '--td-tile-gap': profile.tileSizing.gap + 'px' } as CSSProperties}><span /><span /><span /></div>
+          </section>}
+
+          {tab === 'appearance' && <section className="stack settings-section">
+            <h3>{t('Appearance', 'Оформление')}</h3>
+            <div className="theme-swatches" role="group" aria-label={t('Choose a theme', 'Выберите тему')}>
+              {(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system'] as const).map((mode) => <button type="button" key={mode} aria-pressed={profile.theme.mode === mode} onClick={() => updateProfile((p) => { p.theme.mode = mode })} title={t(...themeLabels[mode])}><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][0] }} /><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][2] }} /><small>{t(...themeLabels[mode])}</small></button>)}
             </div>
-          </details>
-        </section>
-      )}
-      {tab === 'panels' && (
-        <section className="stack">
-          <article className="card stack">
-            <h2>{t('Tile size and columns', 'Размер плиток и колонки')}</h2>
-          <Options
-            label={t('Wide layout', 'Широкая раскладка')}
-            value={profile.layout}
-            items={['compact', 'grid', 'list', 'free']}
-            set={(v) =>
-              updateProfile((p) => {
-                p.layout = v
-              })
-            }
-          />
-          <Options
-            label={t('Compact layout', 'Компактная раскладка')}
-            value={profile.compact}
-            items={['compact', 'grid', 'list']}
-            set={(v) =>
-              updateProfile((p) => {
-                p.compact = v
-              })
-            }
-          />
-            <Options label={t('Tile size','Размер плиток')} value={profile.tileSizing.size} items={['small','medium','large','custom']} set={(size)=>updateProfile((p)=>{p.tileSizing.size=size})}/>
-            {profile.tileSizing.size==='custom'&&<div className="form-grid">{(['width','height'] as const).map((key)=><label key={key}>{key==='width'?t('Tile width','Ширина плитки'):t('Tile height','Высота плитки')}<input type="number" min="48" max="280" value={profile.tileSizing[key]} onChange={(e)=>{const value=Math.max(48,Math.min(280,+e.target.value||48));updateProfile((p)=>{p.tileSizing[key]=value})}}/></label>)}<label>{t('Tile spacing','Отступы плиток')}<input type="number" min="0" max="32" value={profile.tileSizing.gap} onChange={(e)=>{const value=Math.max(0,Math.min(32,+e.target.value||0));updateProfile((p)=>{p.tileSizing.gap=value})}}/></label></div>}
-            <label>{t('Columns','Колонки')}<select aria-label={t('Columns','Колонки')} value={profile.tileSizing.columns} onChange={(e)=>{const value=e.target.value;updateProfile((p)=>{p.tileSizing.columns=value==='auto'?'auto':Math.max(1,Math.min(12,+value))})}}><option value="auto">{t('Auto','Авто')}</option>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
-            <div className="tile-sizing-preview" aria-label={t('Live tile preview','Предпросмотр плиток')} style={{'--td-tile-width':(profile.tileSizing.size==='custom'?profile.tileSizing.width:profile.tileSizing.size==='small'?72:profile.tileSizing.size==='medium'?96:136)+'px','--td-tile-height':(profile.tileSizing.size==='custom'?profile.tileSizing.height:profile.tileSizing.size==='small'?82:profile.tileSizing.size==='medium'?108:148)+'px','--td-tile-gap':profile.tileSizing.gap+'px'} as CSSProperties}><span/><span/><span/></div>
-            <Check label={t('Show groups','Показывать группы')} value={profile.showGroups} set={(v)=>updateProfile((p)=>{p.showGroups=v})}/>
-            <Check label={t('Show clock and date','Показывать часы и дату')} value={profile.showClock} set={(v)=>updateProfile((p)=>{p.showClock=v})}/>
-            <Check label={t('Show right panels','Показывать правую панель')} value={profile.showPanels} set={(v)=>updateProfile((p)=>{p.showPanels=v})}/>
-            <Check label={t('Show profile switcher','Показывать быстрый выбор профиля')} value={profile.showProfileSwitcher} set={(v)=>updateProfile((p)=>{p.showProfileSwitcher=v})}/>
-          </article>
-          <Check label={t('Calendar below Chrome bookmarks','Календарь под закладками')} value={profile.calendarUnderBookmarks} set={(v)=>updateProfile((p)=>{p.calendarUnderBookmarks=v})}/>
-          {profile.panels.map((p, i) => (
-            <article key={p.id} className="card form-grid">
-              <Check
-                label={panelName(p.id, t)}
-                value={p.visible}
-                set={(v) =>
-                  updateProfile((x) => {
-                    x.panels[i].visible = v
-                  })
-                }
-              />
-              <Options
-                label={t('Placement', 'Положение')}
-                value={p.side}
-                items={['left', 'right', 'top', 'bottom', 'overlay']}
-                set={(v) =>
-                  updateProfile((x) => {
-                    x.panels[i].side = v
-                  })
-                }
-              />
-              <label>
-                {t('Size', 'Размер')}
-                <input
-                  type="range"
-                  min="180"
-                  max="900"
-                  value={p.size}
-                  onChange={(e) => {
-                    const size = +e.target.value
-                    updateProfile((x) => {
-                      x.panels[i].size = size
-                    })
-                  }}
-                />
-              </label>
-              <div className="button-row">
-                {[-1, 1].map((dir) => (
-                  <button
-                    key={dir}
-                    disabled={i + dir < 0 || i + dir >= panels.length}
-                    aria-label={
-                      dir < 0
-                        ? t('Move earlier', 'Сдвинуть назад')
-                        : t('Move later', 'Сдвинуть вперёд')
-                    }
-                    onClick={() =>
-                      updateProfile((x) => {
-                        ;[x.panels[i], x.panels[i + dir]] = [
-                          x.panels[i + dir],
-                          x.panels[i],
-                        ]
-                      })
-                    }
-                  >
-                    {dir < 0 ? '↑' : '↓'}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-        </section>
-      )}
-      {tab === 'search' && (
-        <section className="stack">
-          <form
-            className="button-row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              try {
-                new Intl.DateTimeFormat('en', { timeZone: zone })
-                update((d) => {
-                  d.preferences.zone = zone
-                })
-              } catch {
-                fail(
-                  t('Invalid IANA time zone', 'Некорректный часовой пояс IANA'),
-                )
-              }
-            }}
-          >
-            <label>
-              {t('Time zone', 'Часовой пояс')}
-              <input
-                required
-                value={zone}
-                onChange={(e) => setZone(e.target.value)}
-              />
-            </label>
-            <button>{t('Set time zone', 'Сохранить часовой пояс')}</button>
-          </form>
-          <Check
-            label={t('24-hour clock', '24-часовой формат')}
-            value={pref.hour24}
-            set={(v) =>
-              update((d) => {
-                d.preferences.hour24 = v
-              })
-            }
-          />
-          <Check
-            label={t('Start week on Monday', 'Начинать неделю с понедельника')}
-            value={pref.monday}
-            set={(v) =>
-              update((d) => {
-                d.preferences.monday = v
-              })
-            }
-          />
-          {(['time', 'date', 'month', 'weekday'] as const).map((key, i) => (
-            <Check
-              key={key}
-              label={
-                [
-                  t('Clock', 'Часы'),
-                  t('Day of month', 'Число месяца'),
-                  t('Month', 'Месяц'),
-                  t('Weekday', 'День недели'),
-                ][i]
-              }
-              value={pref.clock[key]}
-              set={(v) =>
-                update((d) => {
-                  d.preferences.clock[key] = v
-                })
-              }
-            />
-          ))}
-          <Options
-            label={t('Favorite tile shortcut', 'Клавиши избранных плиток')}
-            value={pref.pinnedShortcut ?? 'off'}
-            items={['off', 'alt', 'shift']}
-            set={(value) =>
-              update((d) => {
-                d.preferences.pinnedShortcut = value
-              })
-            }
-          />
-          <label>
-            {t('Search shortcut', 'Клавиша поиска')}
-            <select
-              value={pref.shortcut}
-              onChange={(e) => {
-                const key = e.target.value
-                update((d) => {
-                  d.preferences.shortcut = key
-                })
-              }}
-            >
-              {['/', '?', 'F2', 'F4', 'F8'].map((key) => (
-                <option key={key}>{key}</option>
-              ))}
-            </select>
-          </label>
-          <h3>{t('Search sources', 'Источники поиска')}</h3>
-          <p className="muted">{t('Default search area; leave all unchecked for all enabled sources.','Область поиска по умолчанию. Если ничего не выбрано, ищутся все включённые источники.')}</p>
-          {sources.map((key,i)=><Check key={'default-'+key} value={pref.searchDefaults?.includes(key)??false} label={t('Default: '+['Tiles','Chrome bookmarks','Notes','Birthdays','Holidays','Events'][i],'По умолчанию: '+['Плитки','Закладки Chrome','Заметки','Дни рождения','Праздники','События'][i])} set={(v)=>update((d)=>{const next=new Set(d.preferences.searchDefaults??[]);if(v)next.add(key);else next.delete(key);d.preferences.searchDefaults=[...next]})}/>)}
-          <Check label={t('Show contextual search examples','Показывать подсказки в поиске')} value={pref.contextHints??true} set={(v)=>update((d)=>{d.preferences.contextHints=v})}/>
-          <h3>td · {t('Address bar search','Поиск в адресной строке')}</h3>
-          <p className="muted">{t('Tiles and Chrome bookmarks are enabled by default. Notes and cached events can be added here.','Плитки и закладки Chrome включены по умолчанию. Здесь можно добавить заметки и кэшированные события.')}</p>
-          {(['tiles','bookmarks','notes','events'] as const).map((key)=>{const labels:Record<string,[string,string]>={tiles:['Tiles','Плитки'],bookmarks:['Chrome bookmarks','Закладки Chrome'],notes:['Notes','Заметки'],events:['Cached events','События из кэша']};return <Check key={'omnibox-'+key} label={t(...labels[key])} value={omniboxSources.includes(key)} set={(v)=>{const next=new Set(omniboxSources);if(v)next.add(key);else next.delete(key);setOmniboxSources([...next]);if(globalThis.chrome?.storage?.local)void globalThis.chrome.storage.local.set({omniboxSources:[...next]})}}/>})}
-          {sources.map((key, i) => (
-            <Check
-              key={key}
-              value={pref.sources[key]}
-              label={
-                [
-                  t('Tiles', 'Плитки'),
-                  t('Chrome bookmarks', 'Закладки Chrome'),
-                  t('Notes', 'Заметки'),
-                  t('Birthdays', 'Дни рождения'),
-                  t('Holidays', 'Праздники'),
-                  t('Events', 'События'),
-                ][i]
-              }
-              set={(v) =>
-                update((d) => {
-                  d.preferences.sources[key] = v
-                })
-              }
-            />
-          ))}
-          <Check
-            label={t(
-              'Sync basic preferences through Chrome',
-              'Синхронизировать основные настройки через Chrome',
-            )}
-            value={pref.sync}
-            set={(v) =>
-              update((d) => {
-                d.preferences.sync = v
-              })
-            }
-          />
-        </section>
-      )}
-      {tab === 'calendar' && (
-        <CalendarSettings
-          day={day}
-          deck={deck}
-          data={data}
-          update={update}
-          fail={fail}
-        />
-      )}
-      {tab === 'help' && <section className="stack">
-        <p>{t('Quick tour, search examples, keyboard controls, import and recovery instructions.','Краткое обучение, примеры поиска, клавиши, инструкции по импорту и восстановлению.')}</p>
-        <button className="primary" onClick={help}>{t('Start or repeat quick tour','Запустить или повторить обучение')}</button>
-        <h3>{t('Search examples','Примеры поиска')}</h3><p>заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · &gt; новая заметка</p>
-        <h3>{t('Keyboard','Клавиатура')}</h3><p>↑ / ↓ · Enter · Escape · {pref.shortcut}</p>
-        <p>{t('Import opens from the Transfer button. Preview rows and duplicate decisions before applying. Backups include local pictures; restore from Settings → Backup.','Импорт откройте кнопкой переноса. До применения проверьте предпросмотр и правила дубликатов. Резервная копия включает локальные картинки; восстановление доступно в Настройки → Резервная копия.')}</p>
-      </section>}
-      {tab === 'transfer' && <section className="stack"><h2>{t('Import & backup','Импорт и копии')}</h2><p>{t('Preview an import or create and restore a full local archive.','Просмотрите импорт или создайте и восстановите полный локальный архив.')}</p><button className="primary" onClick={transfer}>{t('Open import & backup','Открыть импорт и копии')}</button></section>}
-      {tab === 'about' && <section className="stack"><h2>Top Deck</h2><p>{t('Compact personal workspace for Chrome new tabs. Local-first, no account required.','Компактное рабочее пространство для новых вкладок Chrome. Локальная работа без обязательной регистрации.')}</p><dl><dt>Manifest</dt><dd>V3</dd><dt>{t('Default time zone','Часовой пояс по умолчанию')}</dt><dd>Europe/Riga</dd></dl></section>}
-      </div></div>
+            <label>{t('Theme', 'Тема')}<select aria-label={t('Theme', 'Тема')} value={profile.theme.mode} onChange={(e) => { const mode = e.target.value as Profile['theme']['mode']; updateProfile((p) => { p.theme.mode = mode }) }}>{(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system', 'custom'] as const).map((mode) => <option key={mode} value={mode}>{mode === 'custom' ? t('Custom', 'Своя') : t(...themeLabels[mode])}</option>)}</select></label>
+            {profile.theme.mode === 'custom' && <div className="form-grid custom-colors">{(['bg', 'ink', 'accent'] as const).map((key, i) => <label key={key}>{[t('Background', 'Фон'), t('Text', 'Текст'), t('Accent', 'Акцент')][i]}<input type="color" value={profile.theme[key]} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.theme[key] = value }) }} /></label>)}</div>}
+            <details className="settings-details"><summary>{t('Advanced appearance', 'Дополнительно')}</summary><div className="stack advanced-settings"><label>{t('Borders', 'Рамки')}<input type="color" value={profile.theme.surface?.border ?? '#41506a'} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, border: value } }) }} /></label><label>{t('Transparency', 'Прозрачность')}<input type="range" min="10" max="100" value={profile.theme.surface?.opacity ?? 100} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, opacity: value } }) }} /></label><label>{t('Surface spacing', 'Отступы панелей')}<input type="range" min="0" max="32" value={profile.theme.surface?.padding ?? 14} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, padding: value } }) }} /></label><Check label={t('Shadows', 'Тени')} value={profile.theme.surface?.shadow ?? false} set={(value) => updateProfile((p) => { p.theme.surface = { ...p.theme.surface, shadow: value } })} /></div></details>
+          </section>}
+
+          {tab === 'sidebar' && <section className="stack settings-section">
+            <h3>{t('Sidebar', 'Боковая панель')}</h3>
+            {profile.panels.map((panel, i) => <article className="card sidebar-setting" key={panel.id}>
+              <Check label={panelName(panel.id, t)} value={panel.visible} set={(value) => updateProfile((p) => { p.panels[i].visible = value })} />
+              {panel.id === 'calendar' && <><Check label={t('Calendar below bookmarks', 'Календарь под закладками')} value={profile.calendarUnderBookmarks} set={(value) => updateProfile((p) => { p.calendarUnderBookmarks = value })} /><label>{t('Calendar view', 'Вид календаря')}<select aria-label={t('Calendar view', 'Вид календаря')} value={profile.calendarMode} onChange={(e) => { const value = e.target.value as Profile['calendarMode']; updateProfile((p) => { p.calendarMode = value }) }}><option value="today">{t('Today', 'Сегодня')}</option><option value="week">{t('Week', 'Неделя')}</option><option value="month">{t('Month', 'Месяц')}</option></select></label><button type="button" onClick={() => setTab('calendar')}>{t('Configure calendar', 'Настроить календарь')}</button></>}
+              <details><summary>{t('Position and size', 'Положение и размер')}</summary><div className="stack"><label>{t('Placement', 'Положение')}<select aria-label={panelName(panel.id, t) + ' · ' + t('Placement', 'Положение')} value={panel.side} onChange={(e) => { const value = e.target.value as typeof panel.side; updateProfile((p) => { p.panels[i].side = value }) }}>{(['left', 'right', 'top', 'bottom', 'overlay'] as const).map((side) => <option key={side} value={side}>{t(side === 'left' ? 'Left' : side === 'right' ? 'Right' : side === 'top' ? 'Top' : side === 'bottom' ? 'Bottom' : 'Overlay', side === 'left' ? 'Слева' : side === 'right' ? 'Справа' : side === 'top' ? 'Сверху' : side === 'bottom' ? 'Снизу' : 'Поверх страницы')}</option>)}</select></label><label>{t('Panel width', 'Ширина панели')}<input type="range" min="180" max="900" value={panel.size} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.panels[i].size = value }) }} /></label></div></details>
+            </article>)}
+            <Check label={t('Show groups', 'Показывать группы')} value={profile.showGroups} set={(value) => updateProfile((p) => { p.showGroups = value })} />
+            <Check label={t('Show right panel area', 'Показывать область панели')} value={profile.showPanels} set={(value) => updateProfile((p) => { p.showPanels = value })} />
+          </section>}
+
+          {tab === 'profiles' && <section className="stack settings-section">
+            <h3>{t('Profiles', 'Профили')}</h3>
+            <label>{t('Active profile', 'Активный профиль')}<select aria-label={t('Active profile', 'Активный профиль')} value={working.active} onChange={(e) => { const value = e.target.value; update((d) => { d.active = value }) }}>{working.profiles.map((entry) => <option key={entry.id} value={entry.id}>{profileLabel(entry, t)}</option>)}</select></label>
+            <label>{t('Profile name', 'Название профиля')}<input aria-label={t('Profile name', 'Название профиля')} value={profile.name} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.name = value }) }} /></label>
+            <button type="button" onClick={createProfile}>{t('Create profile', 'Создать профиль')}</button>
+            <p className="muted setting-hint">{t('Each profile keeps its own layout, theme and visible panels. Links can be reused across profiles.', 'В каждом профиле свои раскладка, тема и панели. Ссылки можно использовать в нескольких профилях.')}</p>
+          </section>}
+
+          {tab === 'general' && <section className="stack settings-section">
+            <h3>{t('General', 'Общие')}</h3>
+            <label>{t('Language', 'Язык')}<select aria-label={t('Language', 'Язык')} value={pref.language} onChange={(e) => { const value = e.target.value as 'en' | 'ru'; update((d) => { d.preferences.language = value }) }}><option value="en">English</option><option value="ru">Русский</option></select></label>
+            <h4>{t('Clock and date', 'Часы и дата')}</h4>
+            <Check label={t('24-hour clock', '24-часовой формат')} value={pref.hour24} set={(value) => update((d) => { d.preferences.hour24 = value })} />
+            {(['time', 'date', 'month', 'weekday'] as const).map((key, i) => <Check key={key} label={[t('Show time', 'Показывать часы'), t('Show day of month', 'Показывать число'), t('Show month', 'Показывать месяц'), t('Show weekday', 'Показывать день недели')][i]} value={profile.showClock && pref.clock[key]} set={(value) => { if (!profile.showClock && value) updateProfile((p) => { p.showClock = true }); update((d) => { d.preferences.clock[key] = value }) }} />)}
+            <Check label={t('Show clock and date', 'Показывать часы и дату')} value={profile.showClock} set={(value) => updateProfile((p) => { p.showClock = value })} />
+            <Check label={t('Show profile switcher', 'Показывать переключатель профилей')} value={profile.showProfileSwitcher} set={(value) => updateProfile((p) => { p.showProfileSwitcher = value })} />
+            <Check label={t('Start week on Monday', 'Начинать неделю с понедельника')} value={pref.monday} set={(value) => update((d) => { d.preferences.monday = value })} />
+            <form className="button-row" onSubmit={(e) => { e.preventDefault(); try { new Intl.DateTimeFormat('en', { timeZone: zone }); update((d) => { d.preferences.zone = zone }) } catch { fail(t('Invalid time zone', 'Некорректный часовой пояс')) } }}><label>{t('Time zone', 'Часовой пояс')}<input required value={zone} onChange={(e) => setZone(e.target.value)} /></label><button>{t('Apply time zone', 'Применить часовой пояс')}</button></form>
+            <h4>{t('Search', 'Поиск')}</h4>
+            <p className="muted">{t('Choose which local sources appear in search.', 'Выберите, какие локальные источники участвуют в поиске.')}</p>
+            {sources.map((key, i) => <Check key={key} label={[t('Tiles', 'Плитки'), t('Chrome bookmarks', 'Закладки Chrome'), t('Notes', 'Заметки'), t('Birthdays', 'Дни рождения'), t('Holidays', 'Праздники'), t('Calendar events', 'События календаря')][i]} value={pref.sources[key]} set={(value) => update((d) => { d.preferences.sources[key] = value })} />)}
+            {sources.map((key, i) => <Check key={'default-' + key} label={t('Default: ', 'По умолчанию: ') + [t('Tiles', 'Плитки'), t('Chrome bookmarks', 'Закладки Chrome'), t('Notes', 'Заметки'), t('Birthdays', 'Дни рождения'), t('Holidays', 'Праздники'), t('Calendar events', 'События календаря')][i]} value={pref.searchDefaults?.includes(key) ?? false} set={(value) => update((d) => { const next = new Set(d.preferences.searchDefaults ?? []); if (value) next.add(key); else next.delete(key); d.preferences.searchDefaults = [...next] })} />)}
+            <Check label={t('Show search examples', 'Показывать примеры поиска')} value={pref.contextHints ?? true} set={(value) => update((d) => { d.preferences.contextHints = value })} />
+            <label>{t('Search shortcut', 'Клавиша поиска')}<select aria-label={t('Search shortcut', 'Клавиша поиска')} value={pref.shortcut} onChange={(e) => { const value = e.target.value; update((d) => { d.preferences.shortcut = value }) }}>{['/', '?', 'F2', 'F4', 'F8'].map((key) => <option key={key}>{key}</option>)}</select></label>
+            <label>{t('Favorite tile shortcut', 'Клавиши избранных плиток')}<select aria-label={t('Favorite tile shortcut', 'Клавиши избранных плиток')} value={pref.pinnedShortcut ?? 'off'} onChange={(e) => { const value = e.target.value as 'off' | 'alt' | 'shift'; update((d) => { d.preferences.pinnedShortcut = value }) }}><option value="off">{t('Off', 'Выключено')}</option><option value="alt">Alt + 1–9</option><option value="shift">Shift + 1–9</option></select></label>
+            <details><summary>{t('Address bar search (td)', 'Поиск в адресной строке (td)')}</summary><p className="muted">{t('Tiles and Chrome bookmarks are enabled by default. Notes and cached events can be added here.', 'Плитки и закладки Chrome включены по умолчанию. Здесь можно добавить заметки и кэшированные события.')}</p>{(['tiles', 'bookmarks', 'notes', 'events'] as const).map((key, i) => <Check key={key} label={[t('Tiles', 'Плитки'), t('Chrome bookmarks', 'Закладки Chrome'), t('Notes', 'Заметки'), t('Cached calendar events', 'События из кэша')][i]} value={omniboxSources.includes(key)} set={(value) => setOmniboxSources((old) => value ? [...new Set([...old, key])] : old.filter((item) => item !== key))} />)}</details>
+            <details><summary>{t('More options', 'Дополнительно')}</summary><Check label={t('Sync basic preferences through Chrome', 'Синхронизировать основные настройки через Chrome')} value={pref.sync} set={(value) => update((d) => { d.preferences.sync = value })} /></details>
+          </section>}
+
+          {tab === 'calendar' && <section className="stack settings-section"><button className="back-link" type="button" onClick={() => setTab('sidebar')}>← {t('Back to sidebar', 'Назад к боковой панели')}</button><CalendarSettings day={day} deck={working} data={data} update={update} fail={fail} /></section>}
+
+          {tab === 'import' && <section className="stack settings-section"><h3>{t('Import & backup', 'Импорт и копии')}</h3><p>{t('Import nightTab and supported bookmark formats, export a full backup or restore one with a preview.', 'Импортируйте nightTab и поддерживаемые форматы закладок, экспортируйте резервную копию или восстановите её после предпросмотра.')}</p><button className="primary" type="button" onClick={openTransfer}>{t('Open import & backup', 'Открыть импорт и копии')}</button></section>}
+
+          {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p><details><summary>{t('About Top Deck', 'О Top Deck')}</summary><p>{t('Compact local workspace for your Chrome new tab. No account or server is required.', 'Компактное локальное пространство для новой вкладки Chrome. Аккаунт и сервер не нужны.')}</p></details></section>}
+        </div>
+      </div>
+      <footer className="settings-footer">
+        {['layout', 'appearance', 'sidebar', 'general'].includes(tab) ? <button type="button" onClick={resetSection}>{t('Reset section', 'Сбросить раздел')}</button> : <span />}
+        <span className="footer-spacer" />
+        <button type="button" disabled={saving} onClick={closeWithoutSaving}>{t('Cancel', 'Отмена')}</button>
+        <button type="button" className="primary" disabled={saving} onClick={() => void commit()}>{saving ? t('Saving…', 'Сохранение…') : t('Save', 'Сохранить')}</button>
+      </footer>
     </Modal>
   )
 }
-export const panelName = (
-  id: (typeof panels)[number],
-  t: ReturnType<typeof useText>,
-) =>
-  ({
-    bookmarks: t('Bookmarks', 'Закладки'),
-    calendar: t('Calendar', 'Календарь'),
-    notes: t('Notes', 'Заметки'),
-  })[id]
+
+export const panelName = (id: (typeof panels)[number], t: ReturnType<typeof useText>) => ({
+  bookmarks: t('Bookmarks', 'Закладки'), calendar: t('Calendar', 'Календарь'), notes: t('Notes', 'Заметки'),
+})[id]

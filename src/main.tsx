@@ -72,6 +72,7 @@ type Dialog =
   | { kind: 'note'; note: Note }
 function App() {
   const [deck, setDeck] = useState(defaults)
+  const [settingsPreview, setSettingsPreview] = useState<Deck>()
   const [ready, setReady] = useState(false)
   const [fatal, setFatal] = useState(false)
   useEffect(() => {
@@ -92,9 +93,10 @@ function App() {
       unsubscribe()
     }
   }, [])
+  const localeDeck = settingsPreview ?? deck
   useEffect(() => {
-    document.documentElement.lang = deck.preferences.language
-  }, [deck.preferences.language])
+    document.documentElement.lang = localeDeck.preferences.language
+  }, [localeDeck.preferences.language])
   if (!ready)
     return (
       <main className="loading">
@@ -102,8 +104,8 @@ function App() {
       </main>
     )
   return (
-    <Lang.Provider value={deck.preferences.language}>
-      <Shell deck={deck} setDeck={setDeck} />
+    <Lang.Provider value={localeDeck.preferences.language}>
+      <Shell deck={deck} setDeck={setDeck} settingsPreview={settingsPreview} setSettingsPreview={setSettingsPreview} />
     </Lang.Provider>
   )
 }
@@ -133,7 +135,7 @@ function CalendarWidget({day,deck,data,mode,setMode,open}:{day:string;deck:Deck;
     <Agenda entries={mode==='month'?entries.filter(entry=>entry.date===selected):entries} deck={deck}/>
     <button className="calendar-expand" onClick={open}>{t('Expand calendar','Развернуть календарь')} ↗</button></div>
 }
-function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
+function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: Deck; setDeck: (d: Deck) => void; settingsPreview?: Deck; setSettingsPreview: (d?: Deck) => void }) {
   const t = useText()
   const [onboarding, setOnboarding] = useState(false)
   const [undoTile, setUndoTile] = useState<() => void>()
@@ -159,7 +161,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     holidays: {},
     ics: [],
   })
-  const working = draft?.data ?? deck
+  const working = settingsPreview ?? draft?.data ?? deck
   const profile = profileOf(working)
   const pref = working.preferences
   const day = localDay(pref.zone, now)
@@ -177,6 +179,15 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const bookmarks = useBookmarks(fail)
   const links = flatten(bookmarks.tree)
   const close = () => setDialog(undefined)
+  const closeSettings = () => {
+    setSettingsPreview(undefined)
+    setDialog(undefined)
+    requestAnimationFrame(() => document.getElementById('top-deck-settings-trigger')?.focus())
+  }
+  const openSettings = (initialTab = 'layout') => {
+    setQuickMenu(false)
+    setDialog({ kind: 'settings', initialTab })
+  }
   useEffect(() => {
     if (extension && !side && !calendarPage)
       void chrome.storage.local
@@ -282,6 +293,53 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   }
   const updateProfile = (change: (p: Profile) => void) =>
     update((d) => change(profileOf(d)))
+  const saveSettings = async (next: Deck) => {
+    const mergeSettings = (current: Deck) => {
+      current.preferences = structuredClone(next.preferences)
+      current.active = next.active
+      current.countries = structuredClone(next.countries)
+      current.holidayTypes = structuredClone(next.holidayTypes)
+      current.regions = structuredClone(next.regions)
+      current.birthdays = structuredClone(next.birthdays)
+      current.countdowns = structuredClone(next.countdowns)
+      const previous = new Map(current.profiles.map((entry) => [entry.id, entry]))
+      current.profiles = next.profiles.map((changed) => {
+        const old = previous.get(changed.id)
+        if (!old) return structuredClone(changed)
+        return {
+          ...old,
+          name: changed.name,
+          theme: structuredClone(changed.theme),
+          layout: changed.layout,
+          compact: changed.compact,
+          panels: structuredClone(changed.panels),
+          tilesOnly: changed.tilesOnly,
+          expandedBookmarks: structuredClone(changed.expandedBookmarks),
+          bookmarksCollapsed: changed.bookmarksCollapsed,
+          calendarCollapsed: changed.calendarCollapsed,
+          calendarUnderBookmarks: changed.calendarUnderBookmarks,
+          calendarMode: changed.calendarMode,
+          tileSizing: structuredClone(changed.tileSizing),
+          showGroups: changed.showGroups,
+          showClock: changed.showClock,
+          showPanels: changed.showPanels,
+          showProfileSwitcher: changed.showProfileSwitcher,
+        }
+      })
+      return current
+    }
+    if (draft) {
+      setDraft((current) => current ? { ...current, data: mergeSettings(structuredClone(current.data)) } : current)
+    } else {
+      try {
+        await mutateDeck(mergeSettings)
+      } catch (error) {
+        fail(error)
+        throw error
+      }
+    }
+    setSettingsPreview(undefined)
+  }
   const library = { ...(deck.visualLibrary ?? emptyLibrary()) }
   const pictures = new Map(
     library.images.map((picture) => [picture.id, picture]),
@@ -623,23 +681,17 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
         {!calendarPage && <Search className="top-search"
               deck={working} profile={profile} setProfile={switchProfile} data={data} day={day}
               bookmarks={links} bookmarksAvailable={bookmarks.allowed}
-              openSettings={() => setDialog({kind:'settings',initialTab:'calendar'})}
+              openSettings={() => openSettings('calendar')}
               openTile={openTile} openNote={(n) => openNote(n.id)} newNote={newNote}
               openEvent={(entry) => setDialog({ kind: 'event', entry })} actions={actions} fail={fail} />}
         <div className="top-actions">
           {!calendarPage && <button title={t('Chrome bookmarks','Закладки Chrome')} aria-label={t('Chrome bookmarks','Закладки Chrome')} aria-pressed={profile.panels.find(p=>p.id==='bookmarks')?.visible} onClick={()=>togglePanel('bookmarks')}>▤</button>}
           {!calendarPage && <button title={t('Calendar','Календарь')} aria-label={t('Calendar','Календарь')} aria-pressed={profile.panels.find(p=>p.id==='calendar')?.visible} onClick={()=>togglePanel('calendar')}>▦</button>}
-          <button
-            onClick={() => setQuickMenu((open) => !open)}
-            aria-label={t('Settings', 'Настройки')}
-            aria-expanded={quickMenu}
-            id="top-deck-settings-trigger"
-          >
-            ⚙
-          </button>
-          {quickMenu && <div className="quick-menu" role="group" aria-label={t('Workspace actions','Действия рабочего пространства')} onKeyDown={(event)=>{if (event.key === 'Escape') { setQuickMenu(false); document.getElementById('top-deck-settings-trigger')?.focus() }}}>
+          <button onClick={() => setQuickMenu((open) => !open)} aria-label={t('Workspace actions', 'Действия рабочего пространства')} aria-expanded={quickMenu} title={t('Workspace actions', 'Действия рабочего пространства')} id="top-deck-actions-trigger">⋯</button>
+          <button onClick={() => openSettings()} aria-label={t('Settings', 'Настройки')} title={t('Settings', 'Настройки')} id="top-deck-settings-trigger">⚙</button>
+          {quickMenu && <div className="quick-menu" role="group" aria-label={t('Workspace actions','Действия рабочего пространства')} onKeyDown={(event)=>{if (event.key === 'Escape') { setQuickMenu(false); document.getElementById('top-deck-actions-trigger')?.focus() }}}>
             <label className="profile-menu-label">{t('Profile','Профиль')}<select value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((p)=><option key={p.id} value={p.id}>{profileName(p)}</option>)}</select></label>
-            <button onClick={()=>{setDialog({kind:'settings',initialTab:'panels'});setQuickMenu(false)}}>{t('Customize tab','Настроить вкладку')}</button>
+            <button onClick={()=>openSettings()}>{t('Settings','Настройки')}</button>
             <button onClick={()=>{if(draft){setDraft(undefined)}else{beginEditing()}setQuickMenu(false)}}>{draft?t('Finish editing','Завершить редактирование'):t('Edit tiles','Редактировать плитки')}</button>
             <button onClick={()=>{quick();setQuickMenu(false)}}>{t('Add site','Добавить сайт')}</button>
             <button disabled={!!draft} onClick={()=>{setDialog({kind:'transfer'});setQuickMenu(false)}}>{t('Import & backup','Импорт и копии')}</button>
@@ -974,9 +1026,9 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           day={day}
           deck={working}
           profile={profile}
-          close={close}
-          update={update}
-          updateProfile={updateProfile}
+          close={closeSettings}
+          save={saveSettings}
+          preview={setSettingsPreview}
           data={data}
           fail={fail}
           help={() => setDialog({kind:'help'})}
