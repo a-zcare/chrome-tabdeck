@@ -236,6 +236,12 @@ test('screenshots from release build', async () => {
     await page.screenshot({ path: 'docs/editor.png', animations: 'disabled' })
 })
 
+test('clean profile startup reaches visible tile and local search',async()=>{
+  const started=Date.now();await page.reload();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible();const tileReady=Date.now()-started
+  const search=page.getByRole('combobox',{name:'Search workspace'});const searchStarted=Date.now();await search.fill('GitHub');await expect(page.getByRole('option',{name:/GitHub/}).first()).toBeVisible();const searchReady=Date.now()-searchStarted
+  console.log(`Clean profile reload to tile: ${tileReady} ms; local search to result: ${searchReady} ms`)
+})
+
 test('real Chrome bookmark tree with permission granted in the isolated test package', async () => {
   const worker = context
     .serviceWorkers()
@@ -646,6 +652,13 @@ test('previous release preserves stored legacy tile and visual styling on upgrad
     expect(version).toBe('1.2.0')
   }
   await launch()
+  await page.evaluate(async()=>{
+    const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;const profile=deck.profiles.find((p:any)=>p.id==='work');const study=deck.profiles.find((p:any)=>p.id==='study');const groupId='upgrade-group';const imageId=crypto.randomUUID()
+    profile.groups.push({id:groupId,name:'Upgrade Group',collapsed:false,style:structuredClone(profile.tiles[0].style),pos:{x:0,y:0,w:12,h:2}})
+    const imageTile=structuredClone(profile.tiles[0]);imageTile.id='upgrade-image';imageTile.title='Upgrade image';imageTile.url='https://upgrade.example/image';imageTile.group=groupId;imageTile.image={local:imageId};imageTile.pos={x:0,y:5,w:4,h:4};profile.tiles.push(imageTile)
+    profile.theme.mode='light';study.theme.bg='#17324d';deck.notes.push({id:'upgrade-note',title:'Upgrade note',body:'Must survive version update',tags:['upgrade']});deck.visualLibrary??={images:[],favorite:[],recent:[],presets:[]};deck.visualLibrary.images.push({id:imageId,name:'Upgrade image'})
+    await chrome.storage.local.set({deck});const request=indexedDB.open('tabdeck-images',1);await new Promise<void>((resolve,reject)=>{request.onupgradeneeded=()=>request.result.createObjectStore('images');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const tx=db.transaction('images','readwrite');tx.objectStore('images').put(new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130])],{type:'image/png'}),imageId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)}})
+  })
   await page.getByRole('button', { name: 'Customize' }).click()
   await page.getByRole('button', { name: 'GitHub', exact: true }).click()
   await page.getByLabel('Label position').selectOption('hidden')
@@ -666,6 +679,10 @@ test('previous release preserves stored legacy tile and visual styling on upgrad
     'gallery/github.webp',
   )
   await expect(tile.locator('.layered')).toHaveCount(0)
+  await expect(page.getByRole('heading',{name:'Upgrade Group'})).toBeVisible()
+  await expect.poll(()=>page.getByRole('button',{name:'Upgrade image',exact:true}).locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0)
+  const persisted=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');const study=(deck as any).profiles.find((x:any)=>x.id==='study');return {note:(deck as any).notes.some((n:any)=>n.id==='upgrade-note'),active:(deck as any).active,accent:study.theme.bg,group:p.groups.some((g:any)=>g.id==='upgrade-group')}})
+  expect(persisted).toEqual({note:true,active:'work',accent:'#17324d',group:true})
 })
 
 test('first run, quick add, shortcut, tab set and single edit undo', async () => {
