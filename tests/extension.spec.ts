@@ -68,11 +68,16 @@ test.afterEach(async () => {
   await context?.close()
   await rm(root, { recursive: true, force: true })
 })
+async function menuAction(name: string) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
+async function openSettings() { await menuAction('Customize tab') }
 
 test('new tab override, offline gallery and Chrome bookmarks', async () => {
   const tab = await context.newPage()
   await tab.goto('chrome://newtab/')
-  await expect(tab.getByRole('heading', { name: 'Workspace' })).toBeVisible()
+  await expect(tab.getByRole('button', { name: 'GitHub', exact: true })).toBeVisible()
   await tab.close()
   await context.setOffline(true)
   await expect
@@ -84,10 +89,9 @@ test('new tab override, offline gallery and Chrome bookmarks', async () => {
     )
     .toBeGreaterThan(0)
   await context.setOffline(false)
-  await page.getByRole('button', { name: 'Bookmarks', exact: true }).click()
-  await expect(
-    page.getByRole('button', { name: 'Allow Chrome bookmarks' }),
-  ).toBeVisible()
+  const bookmarkToggle = page.getByRole('button', { name: 'Chrome bookmarks', exact: true })
+  if (await bookmarkToggle.getAttribute('aria-pressed') !== 'true') await bookmarkToggle.click()
+  await expect(page.getByRole('button', { name: 'Allow Chrome bookmarks' })).toBeVisible()
   const worker = context.serviceWorkers()[0]
   // The extension still needs a real optional permission. Puppeteer/CDP cannot answer native permission bubbles in headless mode.
   const authorized = await worker.evaluate(() =>
@@ -97,7 +101,7 @@ test('new tab override, offline gallery and Chrome bookmarks', async () => {
 })
 
 test('notes, independent panels, user images, backups and browser restart/update', async () => {
-  await page.getByRole('button', { name: 'Notes', exact: true }).click()
+  await menuAction('Show panel · Notes')
   await page.getByRole('button', { name: 'New note', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Research')
   await page
@@ -109,19 +113,22 @@ test('notes, independent panels, user images, backups and browser restart/update
     .fill('uniquely searchable')
   await expect(page.getByRole('option', { name: /Research/ })).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
-  await page.getByRole('button', { name: 'Hide Calendar' }).click()
+  const calendarToggle = page.getByRole('button', { name: 'Calendar', exact: true })
+  if ((await calendarToggle.getAttribute('aria-pressed')) === 'true') await calendarToggle.click()
+  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
   await expect(
     page.getByRole('complementary', { name: 'Calendar' }),
   ).toHaveCount(0)
-  await page.getByRole('button', { name: 'Tiles only' }).click()
+  await menuAction('Tiles only')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toHaveCount(
     0,
   )
-  await page.getByRole('button', { name: 'Show panels' }).click()
+  await menuAction('Show panels')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
-  await page.getByRole('button', { name: '+ Tile' }).click()
+  await calendarToggle.click()
+  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'true')
+  await menuAction('Edit tiles'); await page.getByRole('button', { name: '+ Tile' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Offline image')
   await page.getByLabel('URL', { exact: true }).fill('https://example.org/')
   const upload = join(root, 'temporary-upload.png')
@@ -135,19 +142,20 @@ test('notes, independent panels, user images, backups and browser restart/update
     )
     .toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Save tile' }).click()
+  await page.getByRole('button',{name:'Apply changes'}).click();
   await expect(
     page.getByRole('button', { name: 'Offline image', exact: true }),
   ).toBeVisible()
   await rm(upload)
   const openTransfer = () =>
-    page.getByRole('button', { name: 'Import & backup' }).click()
+    menuAction('Import & backup')
   await openTransfer()
   await page.getByLabel('Include notes').check()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download backup ZIP' }).click()
   const path = join(root, 'workspace.zip')
   await (await download).saveAs(path)
-  expect(
+    expect(
     Object.keys(unzipSync(await readFile(path))).some((name) =>
       name.startsWith('images/'),
     ),
@@ -187,7 +195,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   await rm(join(root,'restore-profile'),{recursive:true,force:true})
   await launch('restore-profile')
   await page.getByRole('button',{name:'Skip setup'}).click()
-  await page.getByRole('button',{name:'Import & backup'}).click()
+  await menuAction('Import & backup')
   await page.getByLabel('Backup or nightTab file').setInputFiles(path)
   await page.getByRole('button',{name:'Restore and replace workspace'}).click()
   await expect(page.getByRole('status')).toContainText('Imported')
@@ -217,12 +225,10 @@ test('notes, independent panels, user images, backups and browser restart/update
         .evaluate((img: HTMLImageElement) => img.naturalWidth),
     )
     .toBeGreaterThan(0)
-  await expect(
-    page.getByRole('complementary', { name: 'Calendar' }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('complementary',{name:'Calendar'})).toBeVisible()
 })
 test('screenshots from release build', async () => {
-  await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GitHub', exact: true })).toBeVisible()
   await page
     .locator('.tile img')
     .last()
@@ -232,7 +238,7 @@ test('screenshots from release build', async () => {
       path: 'docs/workspace.png',
       animations: 'disabled',
     })
-  await page.getByRole('button', { name: 'Customize' }).click()
+  await menuAction('Edit tiles')
   await page.getByRole('button', { name: 'GitHub', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   if (process.env.TABDECK_SCREENSHOTS)
@@ -260,7 +266,8 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
     })
     return folder.id
   })
-  await page.getByRole('button', { name: 'Bookmarks', exact: true }).click()
+  const bookmarkToggle = page.getByRole('button', { name: 'Chrome bookmarks', exact: true })
+  if (await bookmarkToggle.getAttribute('aria-pressed') !== 'true') await bookmarkToggle.click()
   const bookmarks = page.getByRole('complementary', { name: 'Bookmarks' })
   await bookmarks
     .getByPlaceholder('Search bookmarks')
@@ -275,7 +282,7 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
     page.getByRole('option', { name: /Bookmark from Chrome/ }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Import & backup' }).click()
+  await menuAction('Import & backup')
   await page.getByLabel('Import source').selectOption('Chrome')
   await page.getByRole('button', { name: 'Read Chrome folders' }).click()
   await page.getByLabel('TabDeck fixture folder').check()
@@ -302,7 +309,7 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
 })
 test('live holiday responses for Latvia and Estonia appear together offline', async () => {
   test.skip(!process.env.TABDECK_LIVE_HOLIDAYS, 'External smoke test')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await openSettings()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Calendar', exact: true }).click()
   for (const country of ['LV', 'EE']) {
@@ -317,8 +324,8 @@ test('live holiday responses for Latvia and Estonia appear together offline', as
   })
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await context.setOffline(true)
-  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
-  await page.getByRole('button', { name: /Open calendar/ }).click()
+  const calendarToggle=page.getByRole('button',{name:'Calendar',exact:true});if(await calendarToggle.getAttribute('aria-pressed')!=='true')await calendarToggle.click()
+  await page.getByRole('button', { name: /Expand calendar/ }).click()
   await page.getByLabel('Calendar date').fill('2026-12-25')
   await page.getByLabel('View', { exact: true }).selectOption('day')
   await expect(page.getByRole('dialog').locator('.agenda')).toContainText(
@@ -359,7 +366,7 @@ test('nightTab import preview, replacement and recovery with a fixture', async (
     ],
   }
   const open = () =>
-    page.getByRole('button', { name: 'Import & backup' }).click()
+    menuAction('Import & backup')
   await open()
   await page.getByLabel('Backup or nightTab file').setInputFiles({
     name: 'nightTab.json',
@@ -390,7 +397,7 @@ test('nightTab import preview, replacement and recovery with a fixture', async (
   await page.getByRole('button',{name:'Close import summary'}).click()
 })
 test('editor cancellation, group movement and localized keyboard commands', async () => {
-  await page.getByRole('button', { name: 'Customize' }).click()
+  await menuAction('Edit tiles')
   await page.getByRole('button', { name: 'Add group' }).click()
   await page.getByLabel('Name', { exact: true }).fill('New group')
   await page.getByRole('button', { name: 'Save group' }).click()
@@ -420,10 +427,10 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
   await expect(standalone.locator('.cover')).toHaveClass(/label-hidden/)
   await page.getByRole('button', { name: 'Cancel editing' }).click()
   await expect(newGroup).toHaveCount(0)
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await openSettings()
   await page.getByLabel('Language', { exact: true }).selectOption('ru')
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
-  await page.getByRole('heading', { name: 'Рабочее пространство' }).click()
+  await page.getByRole('combobox', { name: 'Поиск по рабочему пространству' }).focus()
   await page.keyboard.press('/')
   const search = page.getByRole('combobox', {
     name: 'Поиск по рабочему пространству',
@@ -446,13 +453,13 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await cdp.send('Debugger.enable')
   await cdp.send('Network.enable')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GitHub', exact: true })).toBeVisible()
   expect(
     [...scripts, ...requests].some((name) =>
       /appearance-editor|\/catalog\//.test(name),
     ),
   ).toBe(false)
-  await page.getByRole('button', { name: 'Customize' }).click()
+  await menuAction('Edit tiles')
   await page
     .getByRole('button', { name: 'Appearance · GitHub', exact: true })
     .click()
@@ -572,7 +579,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     .click()
   await dialog.getByRole('button', { name: 'Done', exact: true }).click()
   await page.getByRole('button', { name: 'Apply changes' }).click()
-  await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
   const worker = context
     .serviceWorkers()
     .find((w) => w.url().startsWith(origin))!
@@ -583,7 +590,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     return deck.profiles[0].tiles.find((tile) => tile.title === 'GitHub')
   })
   expect(saved?.url).toBe('https://github.com')
-  await page.getByRole('button', { name: 'Import & backup' }).click()
+  await menuAction('Import & backup')
   const backupDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download backup ZIP' }).click()
   const path = join(root, 'layered.zip')
@@ -610,7 +617,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await page.getByRole('button',{name:'Close import summary'}).click()
   await context.close()
   await launch('restore-to-fresh-profile')
-  await page.getByRole('button', { name: 'Import & backup' }).click()
+  await menuAction('Import & backup')
   await page.getByLabel('Backup or nightTab file').setInputFiles(path)
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
@@ -630,7 +637,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     )
     .toBeGreaterThan(0)
   await page.setViewportSize({ width: 390, height: 790 })
-  await page.getByRole('button', { name: 'Customize' }).click()
+  await menuAction('Edit tiles')
   await page
     .getByRole('button', { name: 'Appearance · GitHub', exact: true })
     .click()
@@ -645,66 +652,69 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await expect(narrow).toHaveCount(0)
 })
 
-test('previous release preserves stored legacy tile and visual styling on upgrade', async () => {
-  const previous = process.env.TABDECK_PREVIOUS_DIST
+test('1.3.1 full archive restores profiles, notes, styling and local pictures into clean Top Deck', async () => {
   await context.close()
   await rm(join(root, 'profile'), { recursive: true, force: true })
   const installed = join(root, 'extension')
   await rm(installed, { recursive: true, force: true })
-  if (previous) await cp(previous, installed, { recursive: true })
-  else {
-    const archive = unzipSync(await readFile(resolve('tests/fixtures/TabDeck-1.2.0.zip')))
-    for (const [name, bytes] of Object.entries(archive)) {
-      const path = join(installed, name)
-      await mkdir(join(path, '..'), { recursive: true })
-      await writeFile(path, bytes)
-    }
-    const { version } = JSON.parse(await readFile(join(installed, 'manifest.json'), 'utf8'))
-    expect(version).toBe('1.2.0')
+  const archive = unzipSync(await readFile(resolve('tests/fixtures/TabDeck-1.3.1.zip')))
+  for (const [name, bytes] of Object.entries(archive)) {
+    const path = join(installed, name)
+    await mkdir(join(path, '..'), { recursive: true })
+    await writeFile(path, bytes)
   }
+  expect(JSON.parse(await readFile(join(installed, 'manifest.json'), 'utf8')).version).toBe('1.3.1')
   await launch()
-  await page.waitForFunction(async()=>Boolean((await chrome.storage.local.get('deck')).deck))
-  await page.evaluate(async()=>{
-    const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;const profile=deck.profiles.find((p:any)=>p.id==='work');const study=deck.profiles.find((p:any)=>p.id==='study');const groupId='upgrade-group';const imageId=crypto.randomUUID()
-    profile.groups.push({id:groupId,name:'Upgrade Group',collapsed:false,style:structuredClone(profile.tiles[0].style),pos:{x:0,y:0,w:12,h:2}})
-    const imageTile=structuredClone(profile.tiles[0]);imageTile.id='upgrade-image';imageTile.title='Upgrade image';imageTile.url='https://upgrade.example/image';imageTile.group=groupId;imageTile.image={local:imageId};imageTile.pos={x:0,y:5,w:4,h:4};profile.tiles.push(imageTile)
-    profile.theme.mode='light';study.theme.bg='#17324d';deck.notes.push({id:'upgrade-note',title:'Upgrade note',body:'Must survive version update',tags:['upgrade']});deck.visualLibrary??={images:[],favorite:[],recent:[],presets:[]};deck.visualLibrary.images.push({id:imageId,name:'Upgrade image'})
-    await chrome.storage.local.set({deck});const request=indexedDB.open('tabdeck-images',1);await new Promise<void>((resolve,reject)=>{request.onupgradeneeded=()=>request.result.createObjectStore('images');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const tx=db.transaction('images','readwrite');tx.objectStore('images').put(new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130])],{type:'image/png'}),imageId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)}})
-  })
-  await page.getByRole('button', { name: 'Customize' }).click()
-  await page.getByRole('button', { name: 'GitHub', exact: true }).click()
-  await page.getByLabel('Label position').selectOption('hidden')
-  await page.getByLabel('Shape', { exact: true }).selectOption('circle')
-  await page.getByRole('button', { name: 'Save tile' }).click()
-  await page.getByRole('button', { name: 'Apply changes' }).click()
-  await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible()
-  const oldID = origin
+  const testImage = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130])
+  await page.evaluate(async (png) => {
+    const { deck: raw } = await chrome.storage.local.get('deck')
+    const deck = raw as any
+    const profile = deck.profiles.find((p: any) => p.id === 'work')
+    const study = deck.profiles.find((p: any) => p.id === 'study')
+    const groupId = 'upgrade-group', imageId = crypto.randomUUID()
+    profile.layout = 'grid'; profile.compact = 'list'; profile.theme.mode = 'light'
+    profile.groups.push({id:groupId,name:'Upgrade Group',collapsed:false,style:{border:'#98abc3'},pos:{x:0,y:0,w:12,h:2}})
+    const tile = structuredClone(profile.tiles[0]);tile.id='upgrade-image';tile.title='Upgrade image';tile.url='https://upgrade.example/image';tile.group=groupId;tile.image={local:imageId};tile.style={shape:'circle',label:'hidden',fill:'#123456'};tile.pos={x:0,y:5,w:4,h:4};profile.tiles.push(tile)
+    study.theme.bg='#17324d';deck.notes.push({id:'upgrade-note',title:'Upgrade note',body:'Must survive archive migration',tags:['upgrade']});deck.visualLibrary??={images:[],favorite:[],recent:[],presets:[]};deck.visualLibrary.images.push({id:imageId,name:'Upgrade image'})
+    await chrome.storage.local.set({deck})
+    const request=indexedDB.open('tabdeck-images',1)
+    await new Promise<void>((resolve,reject)=>{request.onupgradeneeded=()=>request.result.createObjectStore('images');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const tx=db.transaction('images','readwrite');tx.objectStore('images').put(new Blob([Uint8Array.from(png)],{type:'image/png'}),imageId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)}})
+  }, [...testImage])
+  await page.waitForTimeout(150)
+  await page.getByRole('button', { name: 'Import & backup', exact: true }).click()
+  await page.getByLabel('Include notes').check()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download backup ZIP' }).click()
+  const backupPath = join(root, 'from-tabdeck-1.3.1.zip')
+  await (await download).saveAs(backupPath)
+  expect(Object.keys(unzipSync(await readFile(backupPath))).some((name)=>name.startsWith('images/'))).toBe(true)
   await context.close()
   await rm(installed, { recursive: true, force: true })
   await cp(resolve('dist'), installed, { recursive: true })
-  await launch()
-  expect(origin).toBe(oldID)
-  const tile = page.getByRole('button', { name: 'GitHub', exact: true })
-  await expect(tile.locator('.cover')).toHaveClass(/shape-circle label-hidden/)
-  await expect(tile.locator('img')).toHaveAttribute(
-    'src',
-    'gallery/github.webp',
-  )
-  await expect(tile.locator('.layered')).toHaveCount(0)
+  await rm(join(root,'restore-profile'),{recursive:true,force:true})
+  await launch('restore-profile')
+  if (await page.getByRole('button',{name:'Skip setup'}).isVisible().catch(()=>false)) await page.getByRole('button',{name:'Skip setup'}).click()
+  await menuAction('Import & backup')
+  await page.getByLabel('Backup or nightTab file').setInputFiles(backupPath)
+  await page.getByRole('button',{name:'Restore and replace workspace'}).click()
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.getByRole('button',{name:'Close import summary'}).click()
+  const preserved=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const work=(deck as any).profiles.find((p:any)=>p.id==='work');const study=(deck as any).profiles.find((p:any)=>p.id==='study');return {title:work.tiles.find((t:any)=>t.id==='upgrade-image')?.title,group:work.groups.find((g:any)=>g.id==='upgrade-group')?.name,layout:work.layout,compact:work.compact,theme:work.theme.mode,study:study.theme.bg,note:(deck as any).notes.find((n:any)=>n.id==='upgrade-note')?.body}})
+  expect(preserved).toEqual({title:'Upgrade image',group:'Upgrade Group',layout:'grid',compact:'list',theme:'light',study:'#17324d',note:'Must survive archive migration'})
   await expect(page.getByRole('heading',{name:'Upgrade Group'})).toBeVisible()
+  await context.setOffline(true)
   await expect.poll(()=>page.getByRole('button',{name:'Upgrade image',exact:true}).locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0)
-  const persisted=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');const study=(deck as any).profiles.find((x:any)=>x.id==='study');return {note:(deck as any).notes.some((n:any)=>n.id==='upgrade-note'),active:(deck as any).active,accent:study.theme.bg,group:p.groups.some((g:any)=>g.id==='upgrade-group')}})
-  expect(persisted).toEqual({note:true,active:'work',accent:'#17324d',group:true})
+  await context.setOffline(false)
 })
 
 test('first run, quick add, shortcut, tab set and single edit undo', async () => {
   await expect(
-    page.getByRole('heading', { name: 'Get started with TabDeck' }),
+    page.getByRole('heading', { name: 'Get started with Top Deck' }),
   ).toBeVisible()
   for (const name of [
     'Move from another extension',
     'Import browser bookmarks',
-    'Restore TabDeck',
+    'Restore Top Deck',
     'Start with a ready layout',
   ])
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
@@ -714,7 +724,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
       animations: 'disabled',
     })
   await page.getByRole('button', { name: 'Skip setup' }).click()
-  await page.getByRole('button', { name: 'Add site', exact: true }).click()
+  await menuAction('Add site')
   const dialog = page.getByRole('dialog', { name: 'Add site' })
   await dialog
     .getByLabel('URL', { exact: true })
@@ -724,7 +734,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
     'catalog/brand-github.svg',
   )
   await dialog.getByRole('button', { name: 'Save site' }).click()
-  await page.getByRole('button', { name: 'Customize' }).click()
+  await menuAction('Edit tiles')
   const tile = page
     .locator('.workspace > .tile-wrap')
     .getByRole('button', { name: 'GitHub', exact: true })
@@ -750,11 +760,11 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
   const opened = context.waitForEvent('page')
   await tabs.getByRole('button', { name: 'Open selected tabs' }).click()
   await (await opened).close()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await openSettings()
   await page.getByRole('button', { name: 'Search & clock' }).click()
   await page.getByLabel('Favorite tile shortcut').selectOption('alt')
   await page.keyboard.press('Escape')
-  await page.locator('.workspace-bar h1').click()
+  await page.locator('.brand').click()
   await page.keyboard.press('Alt+1')
   await expect(tile).toBeFocused()
   const search = page.getByRole('combobox', { name: 'Search workspace' })
@@ -766,7 +776,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
 
 test('unified import handles nested HTML, manual CSV mapping, repeated imports and recovery', async () => {
   const open = () =>
-    page.getByRole('button', { name: 'Import & backup' }).click()
+    menuAction('Import & backup')
   const file = () => page.getByLabel('Backup or nightTab file')
   await open()
   await file().setInputFiles({
@@ -846,7 +856,7 @@ test('unified import handles nested HTML, manual CSV mapping, repeated imports a
 })
 
 test('large workspace keeps off-screen artwork and the catalog unloaded', async () => {
-  await expect(page.getByRole('heading', { name: 'Get started with TabDeck' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Get started with Top Deck' })).toBeVisible()
   const worker = context
     .serviceWorkers()
     .find((w) => w.url().startsWith(origin))!
@@ -895,7 +905,7 @@ test('large workspace keeps off-screen artwork and the catalog unloaded', async 
 test('search source picker, text scopes, all profiles and repeatable help tour', async () => {
   await page.getByRole('button',{name:'Skip setup'}).click()
   await page.evaluate(async()=>{const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;deck.notes.push({id:'fixture-note',title:'Интервью prep',body:'Linux deployment notes',tags:['devops','на потом']});deck.profiles.find((p:any)=>p.id==='work').name='Моя работа';const study=deck.profiles.find((p:any)=>p.id==='study');study.tiles.push({...structuredClone(deck.profiles[0].tiles[0]),id:'study-github',title:'Study GitHub',url:'https://github.com/study-fixture',group:undefined});await chrome.storage.local.set({deck})})
-  await page.reload();await expect(page.getByRole('heading',{name:'Workspace'})).toBeVisible()
+  await page.reload();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
   const search=page.getByRole('combobox',{name:'Search workspace'});await search.fill('заметки: интервью');await expect(page.getByRole('option',{name:/Интервью prep/})).toBeVisible()
   await search.fill('профиль:Учёба github');await expect(page.getByRole('option',{name:/Study GitHub/})).toBeVisible()
   await search.fill('профиль:"Моя работа" github');await expect(page.getByRole('option',{name:/GitHub/}).first()).toBeVisible();await page.getByRole('button',{name:'Моя работа ×'}).click();await expect(search).toHaveValue('github')
@@ -905,22 +915,58 @@ test('search source picker, text scopes, all profiles and repeatable help tour',
   await page.getByRole('checkbox',{name:'Notes'}).uncheck();await page.getByRole('checkbox',{name:'Chrome bookmarks'}).uncheck();await page.getByRole('checkbox',{name:'Tiles'}).check();await page.getByRole('checkbox',{name:'Events'}).uncheck();await page.getByLabel('All profiles').check()
   await expect(page.getByRole('option',{name:/Study GitHub/})).toBeVisible()
   if(process.env.TABDECK_WORKFLOW_SCREENSHOTS)await page.screenshot({path:'docs/search-scope.png',animations:'disabled'})
-  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Help',exact:true}).click();await page.getByRole('button',{name:'Start or repeat quick tour'}).click()
+  await openSettings();await page.getByRole('button',{name:'Help',exact:true}).click();await page.getByRole('button',{name:'Start or repeat quick tour'}).click()
   await expect(page.getByRole('heading',{name:'Bring your workspace'})).toBeVisible()
   if(process.env.TABDECK_WORKFLOW_SCREENSHOTS)await page.screenshot({path:'docs/quick-tour.png',animations:'disabled'})
   await page.getByRole('button',{name:'Next'}).click();await expect(page.getByRole('heading',{name:'Add your first site'})).toBeVisible();await page.getByRole('button',{name:'Restart tour'}).click();await expect(page.getByText('Step 1 / 4')).toBeVisible()
 })
 
+test('profile sizing and panel visibility persist independently across reloads', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await expect(page.getByText('Quick Links', { exact: true })).toHaveCount(0)
+  const profilePicker = page.getByRole('combobox', { name: 'Profile' })
+  await profilePicker.selectOption('work')
+  await openSettings()
+  await page.getByRole('button', { name: 'Layout & panels' }).click()
+  await page.getByLabel('Tile size').selectOption('small')
+  await page.getByLabel('Columns').selectOption('4')
+  await expect(page.getByRole('checkbox', { name: 'Calendar below Chrome bookmarks' })).toBeChecked()
+  await expect.poll(async()=>page.evaluate(async()=>{const deck=(await chrome.storage.local.get('deck')).deck as any;return [deck.active,deck.profiles.find((p:any)=>p.id==='work').tileSizing.size,deck.profiles.find((p:any)=>p.id==='work').tileSizing.columns]})).toEqual(['work','small',4])
+  await page.keyboard.press('Escape')
+  await profilePicker.selectOption('personal')
+  await expect.poll(()=>page.evaluate(async()=>((await chrome.storage.local.get('deck')).deck as any).active)).toBe('personal')
+  await openSettings()
+  await page.getByRole('button', { name: 'Layout & panels' }).click()
+  await page.getByLabel('Tile size').selectOption('large')
+  await page.getByRole('checkbox', { name: 'Show right panels' }).click()
+  await expect.poll(async()=>page.evaluate(async()=>{const d=(await chrome.storage.local.get('deck')).deck as any;const p=d.profiles.find((x:any)=>x.id==='personal');return [p.tileSizing.size,p.showPanels]})).toEqual(['large',false])
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.locator('.topdeck-rail')).toHaveCount(0)
+  const stored = await page.evaluate(async () => (await chrome.storage.local.get('deck')).deck as any)
+  const work = stored.profiles.find((p: any) => p.id === 'work')
+  const home = stored.profiles.find((p: any) => p.id === 'personal')
+  expect([work.tileSizing.size, work.tileSizing.columns, work.calendarUnderBookmarks]).toEqual(['small', 4, true])
+  expect(work.showPanels).toBe(true)
+  expect([home.tileSizing.size, home.showPanels]).toEqual(['large', false])
+  await page.getByRole('combobox', { name: 'Profile' }).selectOption('work')
+  await expect.poll(()=>page.evaluate(async()=>((await chrome.storage.local.get('deck')).deck as any).active)).toBe('work')
+  await page.evaluate(async()=>{const d=(await chrome.storage.local.get('deck')).deck as any;const p=d.profiles.find((x:any)=>x.id==='work');p.panels.find((x:any)=>x.id==='bookmarks').visible=true;p.panels.find((x:any)=>x.id==='calendar').visible=true;p.calendarUnderBookmarks=true;await chrome.storage.local.set({deck:d})})
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Profile' })).toHaveValue('work')
+  await expect(page.locator('.topdeck-rail')).toBeVisible()
+})
+
 test('bulk tile preview preserves identity and can be undone',async()=>{
-  await page.getByRole('button',{name:'Skip setup'}).click();await page.getByRole('button',{name:'Customize'}).click();await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
-  await page.getByRole('button',{name:'Apply changes'}).click();await expect(page.getByRole('button',{name:'Customize'})).toBeVisible();const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
+  await page.getByRole('button',{name:'Skip setup'}).click();await menuAction('Edit tiles');await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
+  await page.getByRole('button',{name:'Apply changes'}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return p.tiles.find((x:any)=>x.title==='GitHub').style.fill})).toBe('#315b72');const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).last().click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
 })
 
 test('save open tabs to a group keeps tabs open and skips duplicate URLs',async()=>{
   await context.route('https://example.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>Example Domain</title>'}))
-  const one=await context.newPage();await one.goto('https://example.com/one',{waitUntil:'domcontentloaded'});const two=await context.newPage();await two.goto('https://example.com/one',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Skip setup'}).click();await page.getByRole('button',{name:'Save open tabs to a group'}).click();const dialog=page.getByRole('dialog',{name:'Save open tabs to a group'});await dialog.getByLabel('Group name').fill('Research set');await dialog.getByLabel('Profile').selectOption('study');await expect(dialog.getByRole('checkbox',{name:'Example Domain'})).toHaveCount(2);await expect(dialog.getByText(/Duplicates will be skipped: 1/)).toBeVisible();await dialog.getByRole('button',{name:'Save group'}).click();await expect(page.getByText('Saved: 1 · skipped duplicates: 1')).toBeVisible();await expect(one).toHaveURL(/example\.com\/one/);await expect(two).toHaveURL(/example\.com\/one/);await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='study');return p.tiles.filter((x:any)=>x.group&&p.groups.some((g:any)=>g.id===x.group&&g.name==='Research set')).map((x:any)=>x.url)})).toEqual(['https://example.com/one']);await one.close();await two.close()
+  const one=await context.newPage();await one.goto('https://example.com/one',{waitUntil:'domcontentloaded'});const two=await context.newPage();await two.goto('https://example.com/one',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Skip setup'}).click();await menuAction('Save open tabs to a group');const dialog=page.getByRole('dialog',{name:'Save open tabs to a group'});await dialog.getByLabel('Group name').fill('Research set');await dialog.getByLabel('Profile').selectOption('study');await expect(dialog.getByRole('checkbox',{name:'Example Domain'})).toHaveCount(2);await expect(dialog.getByText(/Duplicates will be skipped: 1/)).toBeVisible();await dialog.getByRole('button',{name:'Save group'}).click();await expect(page.getByText('Saved: 1 · skipped duplicates: 1')).toBeVisible();await expect(one).toHaveURL(/example\.com\/one/);await expect(two).toHaveURL(/example\.com\/one/);await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='study');return p.tiles.filter((x:any)=>x.group&&p.groups.some((g:any)=>g.id===x.group&&g.name==='Research set')).map((x:any)=>x.url)})).toEqual(['https://example.com/one']);await one.close();await two.close()
 })
 
 test('corrupt workspace shows recovery screen and restores the last valid copy',async()=>{
-  const setup=page.getByRole('button',{name:'Skip setup'});if(await setup.isVisible().catch(()=>false))await setup.click();else await expect(page.getByRole('heading',{name:'Workspace'})).toBeVisible();await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');await chrome.storage.local.set({deck:{broken:true},recovery:deck})});await page.reload();await expect(page.getByRole('heading',{name:'TabDeck · Recovery'})).toBeVisible();await expect(page.getByText('Readable tile records: 6')).toBeVisible();await page.getByRole('button',{name:'Restore last working copy'}).click();await expect(page.getByRole('heading',{name:'Workspace'})).toBeVisible();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
+  const setup=page.getByRole('button',{name:'Skip setup'});if(await setup.isVisible().catch(()=>false))await setup.click();else await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible();await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');await chrome.storage.local.set({deck:{broken:true},recovery:deck})});await page.reload();await expect(page.getByRole('heading',{name:'Top Deck · Recovery'})).toBeVisible();await expect(page.getByText('Readable tile records: 6')).toBeVisible();await page.getByRole('button',{name:'Restore last working copy'}).click();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
 })

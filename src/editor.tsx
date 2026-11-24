@@ -171,7 +171,7 @@ export function TileEditor({
                     : p.name === 'study'
                       ? t('Study', 'Учёба')
                       : p.name === 'personal'
-                        ? t('Personal', 'Личное')
+                        ? t('Home', 'Дом')
                         : p.name}
                 </option>
               ))}
@@ -214,6 +214,8 @@ export function TileEditor({
             value={value.blank}
             set={(blank) => update({ blank })}
           />
+          <label>{t('Tile size override','Размер плитки')}<select aria-label={t('Tile size override','Размер плитки')} value={value.sizing?.size ?? 'inherit'} onChange={(e)=>update({sizing:e.target.value==='inherit'?undefined:{...value.sizing,size:e.target.value as NonNullable<Tile['sizing']>['size']}})}><option value="inherit">{t('Inherit','Наследовать')}</option>{(['small','medium','large','custom'] as const).map((size)=><option value={size} key={size}>{t(size==='small'?'Small':size==='medium'?'Medium':size==='large'?'Large':'Custom',size==='small'?'Маленькая':size==='medium'?'Средняя':size==='large'?'Большая':'Своя')}</option>)}</select></label>
+          {value.sizing?.size==='custom'&&<div className="form-grid">{(['width','height','gap'] as const).map((key)=><label key={key}>{t(key==='width'?'Width':key==='height'?'Height':'Spacing',key==='width'?'Ширина':key==='height'?'Высота':'Отступ')}<input type="number" min={key==='gap'?0:48} max={280} value={value.sizing?.[key]??(key==='gap'?9:96)} onChange={(e)=>update({sizing:{...value.sizing,[key]:Math.max(key==='gap'?0:48,Math.min(280,+e.target.value||48))}})}/></label>)}<button type="button" onClick={()=>update({sizing:undefined})}>{t('Reset to inherited','Сбросить к наследуемому')}</button></div>}
         </div>
         <div
           className="image-edit"
@@ -366,6 +368,8 @@ export function GroupEditor({
             ))}
           </select>
         </label>
+        <label>{t('Group tile size override','Размер плиток группы')}<select aria-label={t('Group tile size override','Размер плиток группы')} value={value.sizing?.size ?? 'inherit'} onChange={(e)=>set({...value,sizing:e.target.value==='inherit'?undefined:{...value.sizing,size:e.target.value as NonNullable<Group['sizing']>['size']}})}><option value="inherit">{t('Inherit','Наследовать')}</option>{(['small','medium','large','custom'] as const).map((size)=><option value={size} key={size}>{t(size==='small'?'Small':size==='medium'?'Medium':size==='large'?'Large':'Custom',size==='small'?'Маленькая':size==='medium'?'Средняя':size==='large'?'Большая':'Своя')}</option>)}</select></label>
+        {value.sizing?.size==='custom'&&<div className="form-grid">{(['width','height','gap'] as const).map((key)=><label key={key}>{t(key==='width'?'Width':key==='height'?'Height':'Spacing',key==='width'?'Ширина':key==='height'?'Высота':'Отступ')}<input type="number" min={key==='gap'?0:48} max={280} value={value.sizing?.[key]??(key==='gap'?9:96)} onChange={(e)=>set({...value,sizing:{...value.sizing,[key]:Math.max(key==='gap'?0:48,Math.min(280,+e.target.value||48))}})}/></label>)}<button type="button" onClick={()=>set({...value,sizing:undefined})}>{t('Reset to inherited','Сбросить к наследуемому')}</button></div>}
         <StyleForm
           full={false}
           value={value.style}

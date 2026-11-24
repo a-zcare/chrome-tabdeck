@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { birthdayDate, localDay, midnight, viewRange } from '../src/dates'
-import { deckSchema, defaults, makeTemplate } from '../src/model'
+import { deckSchema, defaults, makeTemplate, migrateLegacyQuickLinks } from '../src/model'
 import { backup, parseBackup, parseNight } from '../src/transfer'
 import {
   blankGoogle,
@@ -40,6 +40,63 @@ test('Riga boundaries, DST and week start', () => {
   assert.equal(birthdayDate(b, 2026, 'mar1'), '2026-03-01')
   assert.equal(birthdayDate(b, 2026, 'leap'), undefined)
   assert.equal(birthdayDate(b, 2028, 'leap'), '2028-02-29')
+})
+
+test('profile layout migration keeps chosen layouts and tile data', () => {
+  const previous = structuredClone(defaults()) as any
+  const profile = previous.profiles[0]
+  profile.layout = 'grid'
+  profile.compact = 'list'
+  profile.tiles[0].style = { shape: 'circle', fill: '#123456' }
+  profile.expandedBookmarks = undefined
+  profile.bookmarksCollapsed = undefined
+  profile.calendarCollapsed = undefined
+  profile.calendarUnderBookmarks = undefined
+  profile.calendarMode = undefined
+  const restored = deckSchema.parse(previous)
+  assert.equal(restored.profiles[0].layout, 'grid')
+  assert.equal(restored.profiles[0].compact, 'list')
+  assert.deepEqual(restored.profiles[0].tiles[0].style, { shape: 'circle', fill: '#123456' })
+  assert.deepEqual(restored.profiles[0].expandedBookmarks, [])
+  assert.equal(restored.profiles[0].calendarMode, 'today')
+  assert.equal(restored.profiles[0].calendarUnderBookmarks, true)
+  assert.equal(defaults().profiles[0].layout, 'compact')
+  assert.equal(restored.profiles[0].tileSizing.size, 'small')
+  assert.equal(restored.profiles[0].showGroups, true)
+})
+
+test('legacy Quick Links migrate into profile favorites without URL duplicates', () => {
+  const previous = structuredClone(defaults()) as any
+  const profile = previous.profiles[0]
+  const existing = profile.tiles[0]
+  profile.quickLinks = [
+    { title: 'Same link', url: existing.url },
+    { name: 'New favorite', href: 'https://example.org/' },
+  ]
+  profile.panels.push({ id: 'quickLinks', items: [{ title: 'Panel link', url: 'https://panel.example/' }] })
+  const migrated = migrateLegacyQuickLinks(previous)
+  const restored = deckSchema.parse(migrated.value)
+  assert.equal(migrated.migrated, 2)
+  assert.equal(restored.profiles[0].panels.length, 3)
+  assert.equal(restored.profiles[0].tiles.filter((tile) => tile.url === existing.url).length, 1)
+  assert.equal(restored.profiles[0].tiles.find((tile) => tile.url === 'https://example.org/')?.favorite, true)
+  assert.equal(restored.profiles[0].tiles.find((tile) => tile.url === 'https://panel.example/')?.favorite, true)
+  assert.equal('quickLinks' in (restored.profiles[0] as any), false)
+})
+
+test('layout mode changes preserve explicit ordering and free positions', () => {
+  const deck = structuredClone(defaults())
+  const profile = deck.profiles[0]
+  profile.tiles[0].pos = { x: 3, y: 5, w: 4, h: 2 }
+  profile.groups[0].pos = { x: 2, y: 9, w: 8, h: 5 }
+  const before = { tiles: profile.tiles.map((tile) => tile.pos), groups: profile.groups.map((group) => group.pos) }
+  const tileOrder = profile.tiles.map((tile) => tile.id)
+  const groupOrder = profile.groups.map((group) => group.id)
+  for (const layout of ['grid', 'list', 'free', 'compact'] as const) profile.layout = layout
+  assert.deepEqual(profile.tiles.map((tile) => tile.pos), before.tiles)
+  assert.deepEqual(profile.groups.map((group) => group.pos), before.groups)
+  assert.deepEqual(profile.tiles.map((tile) => tile.id), tileOrder)
+  assert.deepEqual(profile.groups.map((group) => group.id), groupOrder)
 })
 
 test('nightTab shape, order, local images and unsupported URLs', () => {

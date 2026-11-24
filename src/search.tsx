@@ -19,6 +19,7 @@ import { Check, useText } from "./ui";
 import { parseSearchQuery, removeSearchFilter, type SearchSource } from "./search-query";
 type Action = { label: string; run: () => void; detail?: string; url?: string };
 type Props = {
+  className?: string
   deck: Deck;
   profile: Profile;
   setProfile: (id: string) => void;
@@ -44,6 +45,7 @@ const labels: Record<SearchSource, [string, string]> = {
   commands: ["Commands", "Команды"],
 };
 export function Search({
+  className,
   deck,
   profile,
   setProfile,
@@ -172,7 +174,7 @@ export function Search({
           )
             results.push({
               label: tile.title,
-              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Personal", "Личное") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
+              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Home", "Дом") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
               url: tile.url || undefined,
               run: () => {
                 if (owner.id !== profile.id) setProfile(owner.id);
@@ -301,7 +303,7 @@ export function Search({
     list.map((s) => t(...labels[s])).join(", ");
   return (
     <div
-      className="search"
+      className={`search ${className ?? ''}`}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
       }}

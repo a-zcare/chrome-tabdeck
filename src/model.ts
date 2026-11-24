@@ -18,7 +18,7 @@ export const canonicalURL = (value: string) => {
 export const imageKey = z.string().regex(/^[0-9a-f-]{36}$/)
 export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 const day = z.iso.date()
-const layout = z.enum(['grid', 'list', 'free'])
+const layout = z.enum(['compact', 'grid', 'list', 'free'])
 const style = z.object({
   shape: z.enum(['square', 'rectangle', 'rounded', 'circle']).optional(),
   label: z.enum(['top', 'bottom', 'overlay', 'hover', 'hidden']).optional(),
@@ -42,6 +42,7 @@ const theme = z.object({
     'custom',
     'neon',
     'graphite',
+    'midnight',
     'paper',
   ]),
   bg: color,
@@ -57,6 +58,14 @@ const position = z.object({
   w: z.number().int().min(1).max(12),
   h: z.number().int().min(1).max(12),
 })
+const sizing = z.object({
+  size: z.enum(['small', 'medium', 'large', 'custom']),
+  width: z.number().int().min(48).max(280),
+  height: z.number().int().min(48).max(280),
+  gap: z.number().int().min(0).max(32),
+  columns: z.union([z.literal('auto'), z.number().int().min(1).max(12)]),
+})
+const sizingOverride = sizing.partial().omit({ columns: true })
 export const panels = ['bookmarks', 'calendar', 'notes'] as const
 export type Panel = (typeof panels)[number]
 const panel = z.object({
@@ -77,6 +86,7 @@ const group = z.object({
   collapsed: z.boolean(),
   style,
   note: z.string().optional(),
+  sizing: sizingOverride.optional(),
   pos: position,
 })
 export const artworkRef = z.union([
@@ -152,6 +162,7 @@ const tile = z
     later: z.boolean(),
     image: artworkRef.optional(),
     appearance: appearance.optional(),
+    sizing: sizingOverride.optional(),
     style,
     pos: position,
     opened: z.number().optional(),
@@ -163,7 +174,7 @@ const profile = z.object({
   name: z.string(),
   theme,
   layout,
-  compact: layout.exclude(['free']),
+  compact: z.enum(['compact', 'grid', 'list']).default('compact'),
   groups: z.array(group),
   tiles: z.array(tile),
   panels: z
@@ -171,6 +182,16 @@ const profile = z.object({
     .length(3)
     .refine((items) => new Set(items.map((item) => item.id)).size === 3),
   tilesOnly: z.boolean(),
+  expandedBookmarks: z.array(z.string()).default([]),
+  bookmarksCollapsed: z.boolean().default(false),
+  calendarCollapsed: z.boolean().default(false),
+  calendarUnderBookmarks: z.boolean().default(true),
+  calendarMode: z.enum(['today', 'week', 'month']).default('today'),
+  tileSizing: sizing.default({ size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' }),
+  showGroups: z.boolean().default(true),
+  showClock: z.boolean().default(true),
+  showPanels: z.boolean().default(true),
+  showProfileSwitcher: z.boolean().default(true),
 })
 const birthday = z
   .object({
@@ -288,6 +309,71 @@ export type Tile = Profile['tiles'][number]
 export type Group = Profile['groups'][number]
 export type Note = Deck['notes'][number]
 export type Birthday = Deck['birthdays'][number]
+/** Moves legacy Quick Links-only records into the profile's existing favorites. */
+export function migrateLegacyQuickLinks(input: unknown): { value: unknown; migrated: number } {
+  if (!input || typeof input !== 'object') return { value: input, migrated: 0 }
+  const value = structuredClone(input) as Record<string, unknown>
+  if (!Array.isArray(value.profiles)) return { value, migrated: 0 }
+  let migrated = 0
+  for (const rawProfile of value.profiles) {
+    if (!rawProfile || typeof rawProfile !== 'object') continue
+    const owner = rawProfile as Record<string, unknown>
+    const rawQuickLinks = owner.quickLinks
+    const quickLinks = Array.isArray(rawQuickLinks)
+      ? rawQuickLinks
+      : rawQuickLinks && typeof rawQuickLinks === 'object'
+        ? ((rawQuickLinks as Record<string, unknown>).items ?? (rawQuickLinks as Record<string, unknown>).links ?? (rawQuickLinks as Record<string, unknown>).tiles)
+        : []
+    const entries = Array.isArray(quickLinks) ? [...quickLinks] : []
+    if (Array.isArray(owner.panels)) {
+      for (const entry of owner.panels) {
+        if (!entry || typeof entry !== 'object' || (entry as Record<string, unknown>).id !== 'quickLinks') continue
+        const section = entry as Record<string, unknown>
+        const links = section.items ?? section.links ?? section.tiles
+        if (Array.isArray(links)) entries.push(...links)
+      }
+      owner.panels = owner.panels.filter((entry) => !entry || typeof entry !== 'object' || (entry as Record<string, unknown>).id !== 'quickLinks')
+      const currentPanels = owner.panels as Record<string, unknown>[]
+      for (const id of ['bookmarks', 'calendar', 'notes']) {
+        if (!currentPanels.some((entry) => entry.id === id))
+          currentPanels.push({ id, side: 'right', visible: id !== 'notes', size: 310 })
+      }
+      owner.panels = currentPanels.slice(0, 3)
+    }
+    const tiles = Array.isArray(owner.tiles) ? owner.tiles : []
+    const seen = new Set(
+      tiles.flatMap((rawTile) => {
+        if (!rawTile || typeof rawTile !== 'object') return []
+        const url = (rawTile as Record<string, unknown>).url
+        return typeof url === 'string' && safeURL(url) ? [canonicalURL(url)] : []
+      }),
+    )
+    for (const item of entries) {
+      if (typeof item === 'string') {
+        const existing = tiles.find((tile) => tile && typeof tile === 'object' && (tile as Record<string, unknown>).id === item) as Record<string, unknown> | undefined
+        if (existing && existing.favorite !== true) { existing.favorite = true; migrated++ }
+        continue
+      }
+      if (!item || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      const url = [record.url, record.href, record.link].find((entry): entry is string => typeof entry === 'string' && safeURL(entry))
+      if (!url || seen.has(canonicalURL(url))) continue
+      const title = [record.title, record.name, record.label].find((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim()))?.trim() || new URL(url).hostname
+      const entry = newTile(title, url, tiles.length)
+      entry.favorite = true
+      if (Array.isArray(record.tags)) entry.tags = record.tags.filter((tag): tag is string => typeof tag === 'string')
+      if (record.caption && typeof record.caption === 'string') entry.caption = record.caption
+      if (record.image && typeof record.image === 'object') entry.image = record.image as Tile['image']
+      if (record.style && typeof record.style === 'object') entry.style = record.style as Tile['style']
+      tiles.push(entry)
+      seen.add(canonicalURL(url))
+      migrated++
+    }
+    owner.tiles = tiles
+    delete owner.quickLinks
+  }
+  return { value, migrated }
+}
 export const pos = (i = 0) => ({
   x: (i % 6) * 2,
   y: Math.floor(i / 6) * 2,
@@ -370,15 +456,25 @@ export function defaults(): Deck {
     name,
     theme: {
       ...defaultTheme,
-      mode: i === 1 ? 'paper' : i === 2 ? 'graphite' : 'dark',
+      mode: i === 1 ? 'paper' : 'graphite',
     },
-    layout: i === 1 ? 'list' : 'grid',
-    compact: 'grid',
+    layout: i === 1 ? 'list' : 'compact',
+    compact: 'compact',
     groups: [],
     tiles: [],
     tilesOnly: false,
+    expandedBookmarks: [],
+    bookmarksCollapsed: false,
+    calendarCollapsed: false,
+    calendarUnderBookmarks: true,
+    calendarMode: 'today',
+    tileSizing: { size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' },
+    showGroups: true,
+    showClock: true,
+    showPanels: true,
+    showProfileSwitcher: true,
     panels: [
-      { id: 'bookmarks', side: 'left', visible: false, size: 260 },
+      { id: 'bookmarks', side: 'right', visible: true, size: 310 },
       { id: 'calendar', side: 'right', visible: true, size: 310 },
       { id: 'notes', side: 'right', visible: false, size: 310 },
     ],

@@ -399,7 +399,7 @@ export function calendarEntries(
           title: b.name + (b.year ? ' · ' + (year - b.year) : ''),
           date,
           type: 'birthdays',
-          source: 'TabDeck',
+          source: 'Top Deck',
         })
     }
   }

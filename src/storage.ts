@@ -1,4 +1,4 @@
-import { deckSchema, defaults, type Deck } from './model'
+import { deckSchema, defaults, migrateLegacyQuickLinks, type Deck } from './model'
 
 const storageKey = 'deck'
 let preview = defaults()
@@ -9,7 +9,10 @@ export async function readDeck(): Promise<Deck> {
   if (!extension) return preview
   const { deck } = await chrome.storage.local.get(storageKey)
   if (deck === undefined) return defaults()
-  return deckSchema.parse(deck)
+  const migrated = migrateLegacyQuickLinks(deck)
+  const parsed = deckSchema.parse(migrated.value)
+  if (migrated.migrated) await chrome.storage.local.set({ deck: parsed })
+  return parsed
 }
 export function watchDeck(listener: (deck: Deck) => void) {
   if (!extension) {

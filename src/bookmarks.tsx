@@ -61,12 +61,16 @@ export function Bookmarks({
   data,
   folders,
   setFolders,
+  expanded,
+  setExpanded,
   save,
   fail,
 }: {
   data: ReturnType<typeof useBookmarks>
   folders: string[]
   setFolders: (v: string[]) => void
+  expanded: string[]
+  setExpanded: (v: string[]) => void
   save: (title: string, url: string) => void
   fail: (e: unknown) => void
 }) {
@@ -97,8 +101,10 @@ export function Bookmarks({
       n.url ? (
         <div key={n.id}>{safeURL(n.url) && links(n.title, n.url)}</div>
       ) : (
-        <details key={n.id} open={!n.title}>
-          <summary>{n.title || t('Folders', 'Папки')}</summary>
+        <section className="bookmark-folder" key={n.id}>
+          <button className="bookmark-folder-toggle" aria-expanded={!n.title || expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
+            <span aria-hidden="true">{!n.title || expanded.includes(n.id) ? '⌄' : '›'}</span>{n.title || t('Folders', 'Папки')}
+          </button>
           {n.title && (
             <Check
               label={t('Selected folder', 'Выбранная папка')}
@@ -110,8 +116,8 @@ export function Bookmarks({
               }
             />
           )}
-          <div className="bookmark-branch">{branch(n.children ?? [])}</div>
-        </details>
+          {(!n.title || expanded.includes(n.id)) && <div className="bookmark-branch">{branch(n.children ?? [])}</div>}
+        </section>
       ),
     )
   if (!data.allowed)
