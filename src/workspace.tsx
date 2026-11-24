@@ -199,14 +199,17 @@ export function Workspace({
               ...colors(g.style),
               ...(layout === 'free' ? styleFor(g.pos) : {}),
             }}
-            draggable={edit}
-            onDragStart={(e) => lift(e, { type: 'group', id: g.id })}
             onDragOver={dragover}
             onDrop={(e) => drop(e, g.id, g.id, 'group')}
             onDragEnd={() => setDrag(undefined)}
           >
             <header className="panel-head">
-              <h2>{g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}</h2>
+              <h2
+                draggable={edit}
+                onDragStart={(e) => lift(e, { type: 'group', id: g.id })}
+              >
+                {g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}
+              </h2>
               <div className="button-row">
                 {g.note && (
                   <button onClick={() => note(g.note!)}>

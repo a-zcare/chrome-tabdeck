@@ -159,13 +159,11 @@ test('notes, independent panels, user images, backups and browser restart/update
     'token',
   ])
     expect(template).not.toContain(value)
-  await page
-    .getByLabel('Backup or nightTab file')
-    .setInputFiles({
-      name: 'corrupt.zip',
-      mimeType: 'application/zip',
-      buffer: Buffer.from('invalid'),
-    })
+  await page.getByLabel('Backup or nightTab file').setInputFiles({
+    name: 'corrupt.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from('invalid'),
+  })
   await expect(page.getByRole('alert')).toContainText('Transfer failed')
   await expect(
     page.getByRole('button', { name: 'Restore and replace workspace' }),
@@ -314,13 +312,11 @@ test('nightTab import preview, replacement and recovery with a fixture', async (
   const open = () =>
     page.getByRole('button', { name: 'Import & backup' }).click()
   await open()
-  await page
-    .getByLabel('Backup or nightTab file')
-    .setInputFiles({
-      name: 'nightTab.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(legacy)),
-    })
+  await page.getByLabel('Backup or nightTab file').setInputFiles({
+    name: 'nightTab.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacy)),
+  })
   await expect(page.getByText('Manual fixes: 1')).toBeVisible()
   await expect(
     page
@@ -359,6 +355,15 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
       .getByRole('button', { name: 'GitHub', exact: true })
       .locator('.cover'),
   ).toHaveClass(/label-hidden/)
+  const dropZone = page.locator('.drop-zone')
+  await dropZone.scrollIntoViewIfNeeded()
+  await newGroup
+    .getByRole('button', { name: 'GitHub', exact: true })
+    .dragTo(dropZone)
+  const standalone = page
+    .locator('.workspace > .tile-wrap')
+    .getByRole('button', { name: 'GitHub', exact: true })
+  await expect(standalone.locator('.cover')).toHaveClass(/label-hidden/)
   await page.getByRole('button', { name: 'Cancel editing' }).click()
   await expect(newGroup).toHaveCount(0)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()

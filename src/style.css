@@ -305,7 +305,7 @@ kbd {
   grid-column: 1/-1;
 }
 .editing .tile-wrap,
-.editing .group {
+.editing .group h2 {
   cursor: grab;
 }
 .group,

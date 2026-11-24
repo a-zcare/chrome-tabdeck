@@ -199,6 +199,7 @@ export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
         {url ? (
           <img
             src={url}
+            draggable={false}
             alt=""
             style={{
               objectFit: tile.style.fit,
