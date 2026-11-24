@@ -28,7 +28,6 @@ import { localImageRefs, visualOf } from './appearance'
 import { readDeck, watchDeck, mutateDeck, extension, recover } from './storage'
 import {
   readCalendar,
-  refreshGoogle,
   calendarEntries,
   blankGoogle,
   type Entry,
@@ -126,19 +125,6 @@ function CalendarWidget({day,deck,data,mode,setMode,open,editing}:{editing:boole
   useEffect(()=>{setCursor(day);setSelected(day)},[day])
   const from=mode==='today'?cursor:mode==='week'?cursor:cursor.slice(0,7)+'-01'
   const to=mode==='today'?cursor:mode==='week'?plus(cursor,6):`${cursor.slice(0,7)}-${new Date(Date.UTC(+cursor.slice(0,4),+cursor.slice(5,7),0)).getUTCDate()}`
-  const [syncFailed, setSyncFailed] = useState(false)
-  const calendarIds = data.google.selected.join(',')
-  const zone = deck.preferences.zone
-  useEffect(() => {
-    if (!calendarIds) return
-    const coverage = data.google.coverage
-    if (data.google.zone === zone && coverage && coverage.from <= from && coverage.to >= to && Date.now() - (data.google.updated ?? 0) < 600_000) return
-    const timer = setTimeout(() => {
-      setSyncFailed(false)
-      void refreshGoogle({from, to}, zone).catch(() => setSyncFailed(true))
-    }, 350)
-    return () => clearTimeout(timer)
-  }, [calendarIds, zone, from, to])
   const entries=calendarEntries(deck,data,{from,to})
   const move=(direction:number)=>setCursor(mode==='today'?plus(cursor,direction):mode==='week'?plus(cursor,direction*7):new Date(Date.UTC(+cursor.slice(0,4),+cursor.slice(5,7)-1+direction,1)).toISOString().slice(0,10))
   const monthCells=()=>{const y=+cursor.slice(0,4),m=+cursor.slice(5,7),first=new Date(Date.UTC(y,m-1,1));const offset=(first.getUTCDay()+(deck.preferences.monday?6:0))%7;const count=new Date(Date.UTC(y,m,0)).getUTCDate();return Array.from({length:Math.ceil((offset+count)/7)*7},(_,i)=>{const n=i-offset+1;return n<1||n>count?'':`${cursor.slice(0,7)}-${String(n).padStart(2,'0')}`})}
@@ -147,7 +133,6 @@ function CalendarWidget({day,deck,data,mode,setMode,open,editing}:{editing:boole
   return <div className="calendar-widget"><div className="calendar-nav"><button aria-label={t('Previous period','Предыдущий период')} onClick={()=>move(-1)}>‹</button><button className="calendar-period" title={t('Go to today','Перейти к сегодня')} onClick={()=>{setCursor(day);setSelected(day)}}>{periodLabel}</button><button aria-label={t('Next period','Следующий период')} onClick={()=>move(1)}>›</button>{editing && <select aria-label={t('Calendar view','Вид календаря')} value={mode} onChange={e=>setMode(e.target.value as CalendarMode)}><option value="today">{t('Today','Сегодня')}</option><option value="week">{t('Next 7 days','7 дней')}</option><option value="month">{t('Month','Месяц')}</option></select>}</div>
     {mode==='month'&&<div className="mini-month" aria-label={cursor.slice(0,7)}>{Array.from({length:7},(_,i)=>{const start=deck.preferences.monday?1:0;const value=new Intl.DateTimeFormat(deck.preferences.language,{weekday:'narrow',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,start+i)));return <small key={'weekday-'+i}>{value}</small>})}{monthCells().map((date,i)=>date?<button key={date} className={`${date===selected?'selected-day':''} ${marked.has(date)?'has-event':''}`} aria-label={date} onClick={()=>setSelected(date)}>{+date.slice(-2)}</button>:<span key={'blank-'+i}/>)}</div>}
     {mode==='month'&&<small className="muted">{selected}</small>}
-    {syncFailed && <small role="status">{t('Google sync unavailable. Showing local and cached events.', 'Google недоступен. Показаны локальные и сохранённые события.')}</small>}
     <Agenda entries={mode==='month'?entries.filter(entry=>entry.date===selected):entries} deck={deck}/>
     <button className="calendar-expand" onClick={open}>{t('Expand calendar','Развернуть календарь')} ↗</button></div>
 }
@@ -205,11 +190,23 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
     setDialog({ kind: 'settings', initialTab })
   }
   useEffect(() => {
-    if (extension && !side && !calendarPage)
-      void chrome.storage.local
-        .get('onboarding')
-        .then((x) => setOnboarding(x.onboarding === true))
-  }, [])
+    if (!extension || side || calendarPage) return
+    let active = true
+    let receivedChange = false
+    const onChange: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+      if (area !== 'local' || !changes.onboarding) return
+      receivedChange = true
+      setOnboarding(changes.onboarding.newValue === true)
+    }
+    chrome.storage.onChanged.addListener(onChange)
+    void chrome.storage.local.get('onboarding').then((value) => {
+      if (active && !receivedChange) setOnboarding(value.onboarding === true)
+    }).catch(fail)
+    return () => {
+      active = false
+      chrome.storage.onChanged.removeListener(onChange)
+    }
+  }, [side, calendarPage])
   const finishOnboarding = () => {
     setOnboarding(false)
     if (extension) void chrome.storage.local.set({ onboarding: false })
