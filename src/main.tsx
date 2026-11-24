@@ -633,21 +633,22 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
             onClick={() => setQuickMenu((open) => !open)}
             aria-label={t('Settings', 'Настройки')}
             aria-expanded={quickMenu}
+            id="top-deck-settings-trigger"
           >
             ⚙
           </button>
-          {quickMenu && <div className="quick-menu" role="menu" onKeyDown={(event)=>{if(event.key==='Escape')setQuickMenu(false)}}>
+          {quickMenu && <div className="quick-menu" role="group" aria-label={t('Workspace actions','Действия рабочего пространства')} onKeyDown={(event)=>{if (event.key === 'Escape') { setQuickMenu(false); document.getElementById('top-deck-settings-trigger')?.focus() }}}>
             <label className="profile-menu-label">{t('Profile','Профиль')}<select value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((p)=><option key={p.id} value={p.id}>{profileName(p)}</option>)}</select></label>
-            <button role="menuitem" onClick={()=>{setDialog({kind:'settings'});setQuickMenu(false)}}>{t('Customize tab','Настроить вкладку')}</button>
-            <button role="menuitem" onClick={()=>{if(draft){setDraft(undefined)}else{beginEditing()}setQuickMenu(false)}}>{draft?t('Finish editing','Завершить редактирование'):t('Edit tiles','Редактировать плитки')}</button>
-            <button role="menuitem" onClick={()=>{quick();setQuickMenu(false)}}>{t('Add site','Добавить сайт')}</button>
-            <button role="menuitem" disabled={!!draft} onClick={()=>{setDialog({kind:'transfer'});setQuickMenu(false)}}>{t('Import & backup','Импорт и копии')}</button>
-            {extension && <button role="menuitem" onClick={()=>{void quickSave();setQuickMenu(false)}}>{t('Save current page','Сохранить текущую страницу')}</button>}
-            {extension && <button role="menuitem" onClick={()=>{void saveOpenTabs();setQuickMenu(false)}}>{t('Save open tabs to a group','Сохранить открытые вкладки в группу')}</button>}
-            <button role="menuitem" onClick={()=>{setFocus(!focus);setQuickMenu(false)}}>{focus?t('Exit focus','Выйти из фокуса'):t('Focus mode','Режим фокуса')}</button>
-            <button role="menuitem" onClick={()=>{updateProfile((p)=>{p.tilesOnly=!p.tilesOnly});setQuickMenu(false)}}>{profile.tilesOnly?t('Show panels','Показать панели'):t('Tiles only','Только плитки')}</button>
-            {panels.map((key)=><button key={key} role="menuitem" onClick={()=>{togglePanel(key);setQuickMenu(false)}}>{profile.panels.find(p=>p.id===key)?.visible?t('Hide panel','Скрыть панель'):t('Show panel','Показать панель')} · {panelName(key,t)}</button>)}
-            <button role="menuitem" onClick={()=>{setDialog({kind:'help'});setQuickMenu(false)}}>{t('Help','Помощь')}</button>
+            <button onClick={()=>{setDialog({kind:'settings',initialTab:'panels'});setQuickMenu(false)}}>{t('Customize tab','Настроить вкладку')}</button>
+            <button onClick={()=>{if(draft){setDraft(undefined)}else{beginEditing()}setQuickMenu(false)}}>{draft?t('Finish editing','Завершить редактирование'):t('Edit tiles','Редактировать плитки')}</button>
+            <button onClick={()=>{quick();setQuickMenu(false)}}>{t('Add site','Добавить сайт')}</button>
+            <button disabled={!!draft} onClick={()=>{setDialog({kind:'transfer'});setQuickMenu(false)}}>{t('Import & backup','Импорт и копии')}</button>
+            {extension && <button onClick={()=>{void quickSave();setQuickMenu(false)}}>{t('Save current page','Сохранить текущую страницу')}</button>}
+            {extension && <button onClick={()=>{void saveOpenTabs();setQuickMenu(false)}}>{t('Save open tabs to a group','Сохранить открытые вкладки в группу')}</button>}
+            <button onClick={()=>{setFocus(!focus);setQuickMenu(false)}}>{focus?t('Exit focus','Выйти из фокуса'):t('Focus mode','Режим фокуса')}</button>
+            <button onClick={()=>{updateProfile((p)=>{p.tilesOnly=!p.tilesOnly});setQuickMenu(false)}}>{profile.tilesOnly?t('Show panels','Показать панели'):t('Tiles only','Только плитки')}</button>
+            {panels.map((key)=><button key={key} onClick={()=>{togglePanel(key);setQuickMenu(false)}}>{profile.panels.find(p=>p.id===key)?.visible?t('Hide panel','Скрыть панель'):t('Show panel','Показать панель')} · {panelName(key,t)}</button>)}
+            <button onClick={()=>{setDialog({kind:'help'});setQuickMenu(false)}}>{t('Help','Помощь')}</button>
           </div>}
         </div>
       </header>
