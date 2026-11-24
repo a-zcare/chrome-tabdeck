@@ -1,0 +1,240 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { z } from 'zod'
+import { birthdayDate, localDay, midnight, viewRange } from '../src/dates'
+import { deckSchema, defaults, makeTemplate } from '../src/model'
+import { backup, parseBackup, parseNight } from '../src/transfer'
+import {
+  blankGoogle,
+  calendarEntries,
+  googlePages,
+  normalizeGoogle,
+  parseICS,
+} from '../src/calendar'
+
+test('Riga boundaries, DST and week start', () => {
+  assert.equal(
+    localDay('Europe/Riga', new Date('2026-11-24T22:15:00Z')),
+    '2026-11-25',
+  )
+  assert.equal(midnight('2026-03-29', 'Europe/Riga'), '2026-03-28T22:00:00Z')
+  assert.equal(midnight('2026-03-30', 'Europe/Riga'), '2026-03-29T21:00:00Z')
+  assert.deepEqual(viewRange('2026-11-24', 'week', true), {
+    from: '2026-11-23',
+    to: '2026-11-29',
+  })
+  assert.deepEqual(viewRange('2026-11-24', 'week', false), {
+    from: '2026-11-22',
+    to: '2026-11-28',
+  })
+  const b = {
+    id: '1',
+    name: 'Leap',
+    day: 29,
+    month: 2,
+    year: 2000,
+    own: false,
+    remind: false,
+  }
+  assert.equal(birthdayDate(b, 2026, 'feb28'), '2026-02-28')
+  assert.equal(birthdayDate(b, 2026, 'mar1'), '2026-03-01')
+  assert.equal(birthdayDate(b, 2026, 'leap'), undefined)
+  assert.equal(birthdayDate(b, 2028, 'leap'), '2028-02-29')
+})
+
+test('nightTab shape, order, local images and unsupported URLs', () => {
+  const old = {
+    nightTab: true,
+    version: '7.0.0',
+    bookmark: [
+      {
+        name: { text: 'Demo' },
+        collapse: true,
+        items: [
+          {
+            url: 'https://example.org/',
+            display: {
+              name: { text: 'One', show: false },
+              visual: {
+                image: {
+                  url: 'https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/github.png',
+                },
+              },
+            },
+          },
+          { url: 'javascript:alert(1)' },
+          {
+            url: 'https://example.com/',
+            background: {
+              show: true,
+              image: { url: 'https://example.com/a.png' },
+            },
+          },
+        ],
+      },
+    ],
+  }
+  const result = parseNight(old)
+  assert.equal(result.groups[0].collapsed, true)
+  assert.deepEqual(
+    result.tiles.map((t) => t.title),
+    ['One', 'https://example.com/'],
+  )
+  assert.equal(result.tiles[0].style.label, 'hidden')
+  assert.deepEqual(result.tiles[0].image, { gallery: 'github.webp' })
+  assert.equal(result.issues.length, 2)
+  assert.throws(() => parseNight({ nightTab: true, bookmark: [{}] }))
+})
+
+test('archive excludes optional private data and rejects damaged bytes', async () => {
+  const deck = defaults()
+  deck.notes.push({ id: 'a', title: 'private note', body: 'body', tags: [] })
+  deck.birthdays.push({
+    id: 'b',
+    name: 'private birthday',
+    month: 1,
+    day: 2,
+    remind: false,
+    own: false,
+  })
+  deck.profiles[0].tiles.push({
+    ...deck.profiles[0].tiles[0],
+    id: 'pin',
+    url: '',
+    note: 'a',
+  })
+  const bytes = await backup(deck, false, false)
+  const restored = await parseBackup(bytes)
+  assert.equal(restored.deck.notes.length, 0)
+  assert.equal(restored.deck.birthdays.length, 0)
+  assert.equal(restored.deck.profiles[0].tiles.length, 6)
+  const complete = await parseBackup(await backup(deck, true, true))
+  assert.equal(complete.deck.notes[0].title, 'private note')
+  assert.equal(complete.deck.birthdays[0].name, 'private birthday')
+  assert.equal(complete.deck.profiles[0].tiles.at(-1)?.note, 'a')
+  await assert.rejects(() => parseBackup(bytes.slice(0, 20)))
+  assert.throws(() => deckSchema.parse({ ...deck, active: 'missing' }))
+  const template = JSON.stringify(makeTemplate(deck.profiles[0]))
+  for (const privateValue of [
+    'https://',
+    'private note',
+    'private birthday',
+    'github.webp',
+    'token',
+    'entries',
+  ])
+    assert.ok(!template.includes(privateValue))
+})
+
+test('Google pagination and normalization using synthetic responses', async () => {
+  const seen: string[] = []
+  const request: typeof fetch = async (url) => {
+    const value = new URL(String(url))
+    seen.push(value.searchParams.get('pageToken') ?? 'first')
+    return Response.json(
+      seen.length === 1
+        ? { items: [{ id: 'one' }], nextPageToken: 'next' }
+        : { items: [{ id: 'two' }] },
+    )
+  }
+  assert.deepEqual(
+    await googlePages(
+      'calendars/demo/events',
+      'fixture',
+      z.object({ id: z.string() }),
+      { singleEvents: 'true' },
+      request,
+    ),
+    [{ id: 'one' }, { id: 'two' }],
+  )
+  assert.deepEqual(seen, ['first', 'next'])
+  const cal = { id: 'demo', summary: 'Sample' }
+  const allDay = normalizeGoogle(
+    {
+      id: 'original_20261201',
+      summary: 'Recurring',
+      start: { date: '2026-12-01' },
+      end: { date: '2026-12-03' },
+    },
+    cal,
+    blankGoogle,
+    'Europe/Riga',
+  )
+  assert.equal(allDay?.end, '2026-12-02')
+  const timed = normalizeGoogle(
+    {
+      id: 't',
+      start: { dateTime: '2026-11-24T22:30:00Z' },
+      end: { dateTime: '2026-11-24T23:00:00Z' },
+    },
+    cal,
+    blankGoogle,
+    'Europe/Riga',
+  )
+  assert.equal(timed?.date, '2026-11-25')
+  assert.equal(
+    normalizeGoogle(
+      { id: 'old', status: 'cancelled', start: {} },
+      cal,
+      blankGoogle,
+      'Europe/Riga',
+    ),
+    undefined,
+  )
+  await assert.rejects(
+    () =>
+      googlePages(
+        'users/me/calendarList',
+        'fixture',
+        z.unknown(),
+        {},
+        async () => new Response(null, { status: 403 }),
+      ),
+    /403/,
+  )
+})
+
+test('holiday providers combine countries, recurring ICS and observed days', () => {
+  const deck = defaults()
+  deck.countries = [
+    { code: 'LV', color: '#888888' },
+    { code: 'EE', color: '#abcdef' },
+  ]
+  const date = '2026-12-25'
+  const range = { from: date, to: '2026-12-31' }
+  const ics = parseICS(
+    'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:anniversary\r\nSUMMARY:Example\r\nDTSTART;VALUE=DATE:20241226\r\nRRULE:FREQ=YEARLY\r\nX-ORIGINAL-DATE:2026-12-25\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n',
+    'Official feed',
+    range,
+    'Europe/Riga',
+  )
+  assert.equal(ics[0].date, '2026-12-26')
+  assert.equal(ics[0].originalDate, date)
+  const entries = (country: string) => [
+    {
+      id: country,
+      title: 'Christmas',
+      date,
+      source: 'Nager.Date',
+      country,
+      type: 'holidays' as const,
+    },
+  ]
+  const list = calendarEntries(
+    deck,
+    {
+      google: blankGoogle,
+      ics,
+      holidays: {
+        'LV 2026': { updated: 0, entries: entries('LV') },
+        'EE 2026': { updated: 0, entries: entries('EE') },
+      },
+    },
+    range,
+  )
+  assert.equal(list.length, 3)
+  assert.deepEqual(
+    list.slice(0, 2).map((x) => x.color),
+    ['#888888', '#abcdef'],
+  )
+})

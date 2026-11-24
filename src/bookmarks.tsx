@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react'
+import { extension } from './storage'
+import { safeURL } from './model'
+import { useText, Check } from './ui'
+type Node = chrome.bookmarks.BookmarkTreeNode
+const permission: chrome.permissions.Permissions = {
+  permissions: ['bookmarks'],
+}
+export function useBookmarks(onError: (error: unknown) => void) {
+  const [allowed, setAllowed] = useState(false)
+  const [tree, setTree] = useState<Node[]>([])
+  useEffect(() => {
+    if (!extension) return
+    let active = true
+    const refresh = async () => {
+      const allowed = await chrome.permissions.contains(permission)
+      const tree = allowed ? await chrome.bookmarks.getTree() : []
+      if (active) {
+        setAllowed(allowed)
+        setTree(tree)
+      }
+    }
+    const listener = () => {
+      void refresh().catch(onError)
+    }
+    listener()
+    chrome.permissions.onAdded.addListener(listener)
+    chrome.permissions.onRemoved.addListener(listener)
+    const events = allowed
+      ? [
+          chrome.bookmarks.onCreated,
+          chrome.bookmarks.onRemoved,
+          chrome.bookmarks.onChanged,
+          chrome.bookmarks.onMoved,
+          chrome.bookmarks.onChildrenReordered,
+        ]
+      : []
+    for (const event of events) event.addListener(listener)
+    return () => {
+      active = false
+      chrome.permissions.onAdded.removeListener(listener)
+      chrome.permissions.onRemoved.removeListener(listener)
+      for (const event of events) event.removeListener(listener)
+    }
+  }, [allowed, onError])
+  return { allowed, tree }
+}
+export function flatten(
+  tree: Node[],
+  path: string[] = [],
+): { title: string; url: string; path: string[] }[] {
+  return tree.flatMap((n) =>
+    n.url
+      ? safeURL(n.url)
+        ? [{ title: n.title, url: n.url, path }]
+        : []
+      : flatten(n.children ?? [], [...path, n.id]),
+  )
+}
+export function Bookmarks({
+  data,
+  folders,
+  setFolders,
+  save,
+  fail,
+}: {
+  data: ReturnType<typeof useBookmarks>
+  folders: string[]
+  setFolders: (v: string[]) => void
+  save: (title: string, url: string) => void
+  fail: (e: unknown) => void
+}) {
+  const t = useText()
+  const [query, setQuery] = useState('')
+  const [pinned, setPinned] = useState(false)
+  const list = flatten(data.tree).filter(
+    (n) =>
+      (!pinned || n.path.some((id) => folders.includes(id))) &&
+      (n.title + ' ' + n.url).toLowerCase().includes(query.toLowerCase()),
+  )
+  const links = (title: string, url: string) => (
+    <div className="item-row">
+      <a href={url} target="_blank" rel="noreferrer">
+        {title || url}
+      </a>
+      <button
+        title={t('Save as tile', 'Сохранить плиткой')}
+        aria-label={t('Save as tile', 'Сохранить плиткой')}
+        onClick={() => save(title || url, url)}
+      >
+        +
+      </button>
+    </div>
+  )
+  const branch = (nodes: Node[]) =>
+    nodes.map((n) =>
+      n.url ? (
+        <div key={n.id}>{safeURL(n.url) && links(n.title, n.url)}</div>
+      ) : (
+        <details key={n.id} open={!n.title}>
+          <summary>{n.title || t('Folders', 'Папки')}</summary>
+          {n.title && (
+            <Check
+              label={t('Selected folder', 'Выбранная папка')}
+              value={folders.includes(n.id)}
+              set={(v) =>
+                setFolders(
+                  v ? [...folders, n.id] : folders.filter((id) => id !== n.id),
+                )
+              }
+            />
+          )}
+          <div className="bookmark-branch">{branch(n.children ?? [])}</div>
+        </details>
+      ),
+    )
+  if (!data.allowed)
+    return (
+      <button
+        onClick={() => void chrome.permissions.request(permission).catch(fail)}
+      >
+        {t('Allow Chrome bookmarks', 'Разрешить доступ к закладкам Chrome')}
+      </button>
+    )
+  return (
+    <div className="stack">
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t('Search bookmarks', 'Поиск закладок')}
+      />
+      <Check
+        value={pinned}
+        set={setPinned}
+        label={t('Selected folders only', 'Только выбранные папки')}
+      />
+      {query || pinned
+        ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
+        : branch(data.tree)}
+    </div>
+  )
+}

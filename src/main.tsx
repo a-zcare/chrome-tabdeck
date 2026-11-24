@@ -1,0 +1,779 @@
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  defaults,
+  id,
+  newTile,
+  panels,
+  pos,
+  safeURL,
+  type Deck,
+  type Profile,
+  type Tile,
+  type Group,
+  type Note,
+  type Panel,
+} from './model'
+import { readDeck, watchDeck, mutateDeck, extension } from './storage'
+import { readCalendar, calendarEntries, type Entry } from './calendar'
+import { birthdayDate, difference, localDay, plus } from './dates'
+import { Lang, Modal, useText } from './ui'
+import { Settings, panelName, themeColors } from './settings'
+import { Workspace } from './workspace'
+import { Bookmarks, flatten, useBookmarks } from './bookmarks'
+import { Search } from './search'
+import { Agenda, CalendarView, Today } from './calendar-ui'
+import { GroupEditor, NoteEditor, TileEditor } from './editor'
+import { TransferUI } from './transfer-ui'
+import './style.css'
+
+const params = new URLSearchParams(location.search)
+const side = params.has('side')
+const calendarPage = params.has('calendar')
+const profileOf = (deck: Deck) =>
+  deck.profiles.find((p) => p.id === deck.active)!
+const upsert = <T extends { id: string }>(items: T[], value: T) => {
+  const index = items.findIndex((i) => i.id === value.id)
+  if (index < 0) items.push(value)
+  else items[index] = value
+}
+type Dialog =
+  | { kind: 'settings' | 'transfer' | 'profiles' }
+  | { kind: 'calendar'; date?: string; forceDay?: boolean }
+  | { kind: 'event'; entry: Entry }
+  | { kind: 'tile'; tile: Tile }
+  | { kind: 'group'; group: Group }
+  | { kind: 'note'; note: Note }
+function App() {
+  const [deck, setDeck] = useState(defaults)
+  const [ready, setReady] = useState(false)
+  const [fatal, setFatal] = useState(false)
+  useEffect(() => {
+    let mounted = true
+    const unsubscribe = watchDeck(setDeck)
+    void readDeck()
+      .then((d) => {
+        if (mounted) {
+          setDeck(d)
+          setReady(true)
+        }
+      })
+      .catch(() => {
+        if (mounted) setFatal(true)
+      })
+    return () => {
+      mounted = false
+      unsubscribe()
+    }
+  }, [])
+  useEffect(() => {
+    document.documentElement.lang = deck.preferences.language
+  }, [deck.preferences.language])
+  if (!ready)
+    return (
+      <main className="loading">
+        {fatal ? 'TabDeck · Workspace storage could not be read.' : 'TabDeck'}
+      </main>
+    )
+  return (
+    <Lang.Provider value={deck.preferences.language}>
+      <Shell deck={deck} setDeck={setDeck} />
+    </Lang.Provider>
+  )
+}
+function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
+  const t = useText()
+  const [draft, setDraft] = useState<{ base: Deck; data: Deck }>()
+  const [dialog, setDialog] = useState<Dialog>()
+  const [activeOverlay, setOverlay] = useState<Panel>()
+  const [focus, setFocus] = useState(false)
+  const [message, setMessage] = useState('')
+  const [now, setNow] = useState(new Date())
+  const [width, setWidth] = useState(innerWidth)
+  const [systemDark, setSystemDark] = useState(
+    matchMedia('(prefers-color-scheme: dark)').matches,
+  )
+  const [data, setData] = useState<Awaited<ReturnType<typeof readCalendar>>>()
+  const working = draft?.data ?? deck
+  const profile = profileOf(working)
+  const pref = working.preferences
+  const day = localDay(pref.zone, now)
+  const fail = useCallback(
+    (error: unknown) =>
+      setMessage(
+        typeof error === 'string'
+          ? error
+          : error instanceof Error && error.name !== 'ZodError'
+            ? error.message
+            : 'TabDeck could not save the change. Check the values and try again.',
+      ),
+    [],
+  )
+  const bookmarks = useBookmarks(fail)
+  const links = flatten(bookmarks.tree)
+  const close = () => setDialog(undefined)
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const resize = () => setWidth(innerWidth)
+    const scheme = () => setSystemDark(media.matches)
+    addEventListener('resize', resize)
+    media.addEventListener('change', scheme)
+    const interval = setInterval(() => setNow(new Date()), 1000)
+    return () => {
+      removeEventListener('resize', resize)
+      media.removeEventListener('change', scheme)
+      clearInterval(interval)
+    }
+  }, [])
+  useEffect(() => {
+    let mounted = true
+    const refresh = () =>
+      void readCalendar()
+        .then((d) => {
+          if (mounted) setData(d)
+        })
+        .catch(fail)
+    refresh()
+    const changed: Parameters<
+      typeof chrome.storage.onChanged.addListener
+    >[0] = (changes, area) => {
+      if (
+        area === 'local' &&
+        (changes.google || changes.holidays || changes.ics)
+      )
+        refresh()
+    }
+    if (extension) chrome.storage.onChanged.addListener(changed)
+    return () => {
+      mounted = false
+      if (extension) chrome.storage.onChanged.removeListener(changed)
+    }
+  }, [fail])
+  if (!data) return <main className="loading">TabDeck</main>
+  const update = (change: (d: Deck) => void, checkpoint = false) => {
+    if (draft) {
+      const data = structuredClone(draft.data)
+      change(data)
+      setDraft({ ...draft, data })
+    } else
+      void mutateDeck((d) => {
+        change(d)
+        return d
+      }, checkpoint).catch(fail)
+  }
+  const updateProfile = (change: (p: Profile) => void) =>
+    update((d) => change(profileOf(d)))
+  const newNote = (title = '') =>
+    setDialog({ kind: 'note', note: { id: id(), title, body: '', tags: [] } })
+  const openNote = (id: string) => {
+    const note = working.notes.find((n) => n.id === id)
+    if (note) setDialog({ kind: 'note', note })
+  }
+  const openTile = (tile: Tile) => {
+    void mutateDeck((d) => {
+      const item = d.profiles
+        .find((p) => p.id === profile.id)
+        ?.tiles.find((t) => t.id === tile.id)
+      if (item) item.opened = Date.now()
+      return d
+    }).catch(fail)
+    if (tile.note) {
+      openNote(tile.note)
+      return
+    }
+    if (tile.blank) window.open(tile.url, '_blank', 'noopener,noreferrer')
+    else location.assign(tile.url)
+  }
+  const addTile = (title = '', url = '') => {
+    const tile = newTile(title, url, profile.tiles.length)
+    setDialog({ kind: 'tile', tile })
+  }
+  const openCalendar = (date?: string, forceDay = false) => {
+    if (pref.calendarTab && !calendarPage)
+      window.open(
+        location.pathname +
+          '?calendar' +
+          (forceDay ? '&view=day' : '') +
+          (date ? '&date=' + encodeURIComponent(date) : ''),
+        '_blank',
+        'noopener',
+      )
+    else setDialog({ kind: 'calendar', date, forceDay })
+  }
+  const togglePanel = (key: Panel) => {
+    const panel = profile.panels.find((p) => p.id === key)!
+    updateProfile((p) => {
+      const item = p.panels.find((v) => v.id === key)!
+      item.visible = !item.visible
+      p.tilesOnly = false
+    })
+    setOverlay(panel.side === 'overlay' && !panel.visible ? key : undefined)
+  }
+  const switchProfile = (key: string) => {
+    update((d) => {
+      d.active = key
+    })
+    setOverlay(undefined)
+  }
+  const profileName = (p: Profile) =>
+    ({
+      work: t('Work', 'Работа'),
+      study: t('Study', 'Учёба'),
+      personal: t('Personal', 'Личное'),
+    })[p.name] ?? p.name
+  const [bg, ink, accent] =
+    profile.theme.mode === 'custom'
+      ? [profile.theme.bg, profile.theme.ink, profile.theme.accent]
+      : themeColors[
+          profile.theme.mode === 'system'
+            ? systemDark
+              ? 'dark'
+              : 'light'
+            : profile.theme.mode
+        ]
+  const style = {
+    '--bg': bg,
+    '--ink': ink,
+    '--accent': accent,
+    colorScheme:
+      profile.theme.mode === 'paper' ||
+      profile.theme.mode === 'light' ||
+      (profile.theme.mode === 'system' && !systemDark)
+        ? 'light'
+        : 'dark',
+  } as CSSProperties
+  const compact = width < 720 || side
+  const locale = pref.language === 'ru' ? 'ru-RU' : 'en-GB'
+  const datePart = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: pref.zone }).format(
+      now,
+    )
+  const panelBody = (key: Panel) => {
+    if (key === 'bookmarks')
+      return (
+        <Bookmarks
+          data={bookmarks}
+          folders={working.folders}
+          setFolders={(folders) =>
+            update((d) => {
+              d.folders = folders
+            })
+          }
+          save={addTile}
+          fail={fail}
+        />
+      )
+    if (key === 'calendar')
+      return (
+        <Today
+          day={day}
+          deck={working}
+          data={data}
+          open={() => openCalendar()}
+        />
+      )
+    return (
+      <div className="stack">
+        <button onClick={() => newNote()}>
+          {t('New note', 'Новая заметка')}
+        </button>
+        {working.notes.map((note) => (
+          <button
+            className="note-preview"
+            key={note.id}
+            onClick={() => openNote(note.id)}
+          >
+            <strong>{note.title}</strong>
+            <small>{note.body.slice(0, 100)}</small>
+          </button>
+        ))}
+      </div>
+    )
+  }
+  const renderPanels = (sideName: Profile['panels'][number]['side']) => {
+    if (profile.tilesOnly || focus) return null
+    const entries = profile.panels.filter(
+      (p) => p.visible && p.side === sideName,
+    )
+    if (!entries.length) return null
+    return (
+      <div className={`panels panels-${sideName}`}>
+        {entries.map((panel) =>
+          panel.side === 'overlay' ? (
+            <button key={panel.id} onClick={() => setOverlay(panel.id)}>
+              {panelName(panel.id, t)}
+            </button>
+          ) : (
+            <aside
+              className="panel"
+              key={panel.id}
+              aria-label={panelName(panel.id, t)}
+              style={{ '--panel-size': panel.size + 'px' } as CSSProperties}
+            >
+              <div className="panel-head">
+                <h2>
+                  {panel.id === 'calendar'
+                    ? t('Today', 'Сегодня')
+                    : panelName(panel.id, t)}
+                </h2>
+                <button
+                  aria-label={
+                    t('Hide', 'Скрыть') + ' ' + panelName(panel.id, t)
+                  }
+                  onClick={() => togglePanel(panel.id)}
+                >
+                  ×
+                </button>
+              </div>
+              {panelBody(panel.id)}
+            </aside>
+          ),
+        )}
+      </div>
+    )
+  }
+  const actions = [
+    { label: t('New note', 'Новая заметка'), run: () => newNote() },
+    { label: t('Add tile', 'Добавить плитку'), run: () => addTile() },
+    {
+      label: t('Calendar today', 'Календарь на сегодня'),
+      run: () => openCalendar(day, true),
+    },
+    {
+      label: t('Change profile', 'Сменить профиль'),
+      run: () => setDialog({ kind: 'profiles' }),
+    },
+    ...panels.map((key) => ({
+      label:
+        (profile.panels.find((p) => p.id === key)?.visible
+          ? t('Hide panel', 'Скрыть панель')
+          : t('Show panel', 'Показать панель')) +
+        ' · ' +
+        panelName(key, t),
+      run: () => togglePanel(key),
+    })),
+  ]
+  const quickSave = async () => {
+    try {
+      const page = (await chrome.runtime.sendMessage('active-page')) as
+        { title?: string; url?: string } | undefined
+      if (!page?.url || !safeURL(page.url)) {
+        addTile()
+        setMessage(
+          t(
+            'Open the side panel on a web page to capture its URL.',
+            'Откройте боковую панель на сайте, чтобы получить его адрес.',
+          ),
+        )
+        return
+      }
+      addTile(page.title ?? page.url, page.url)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const next = calendarEntries(working, data, {
+    from: day,
+    to: plus(day, 30),
+  }).find(
+    (e) => e.type === 'events' && (!e.endTime || Date.parse(e.endTime) >= +now),
+  )
+  const own = working.birthdays.find((b) => b.own)
+  return (
+    <main className="app" style={style}>
+      <header className="topbar">
+        <div className="brand">
+          <img src="icon.png" alt="" />
+          <strong>TabDeck</strong>
+        </div>
+        <label className="profile-select">
+          <span className="sr-only">{t('Profile', 'Профиль')}</span>
+          <select
+            value={profile.id}
+            onChange={(e) => switchProfile(e.target.value)}
+          >
+            {working.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {profileName(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="top-actions">
+          {!calendarPage && (
+            <>
+              <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
+                {t('Focus', 'Фокус')}
+              </button>
+              <button
+                aria-pressed={profile.tilesOnly}
+                onClick={() => {
+                  updateProfile((p) => {
+                    p.tilesOnly = !p.tilesOnly
+                  })
+                  setOverlay(undefined)
+                }}
+              >
+                {profile.tilesOnly
+                  ? t('Show panels', 'Вернуть панели')
+                  : t('Tiles only', 'Только плитки')}
+              </button>
+            </>
+          )}
+          <button
+            onClick={() => setDialog({ kind: 'settings' })}
+            aria-label={t('Settings', 'Настройки')}
+          >
+            ⚙
+          </button>
+          <button
+            onClick={() => setDialog({ kind: 'transfer' })}
+            disabled={!!draft}
+          >
+            {t('Import & backup', 'Импорт и копии')}
+          </button>
+        </div>
+      </header>
+      {message && (
+        <div className="notice status" role="alert">
+          {message}
+          <button
+            onClick={() => setMessage('')}
+            aria-label={t('Dismiss message', 'Закрыть сообщение')}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {calendarPage ? (
+        <div className="calendar-page">
+          <h1>{t('Calendar', 'Календарь')}</h1>
+          <CalendarView
+            day={day}
+            forceDay={params.get('view') === 'day'}
+            initial={
+              /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
+                ? params.get('date')!
+                : undefined
+            }
+            deck={working}
+            data={data}
+            fail={fail}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="hero">
+            <div className="clock">
+              <div className="clock-date">
+                {pref.clock.weekday && (
+                  <span>{datePart({ weekday: 'long' })}</span>
+                )}
+                {pref.clock.date && <span>{datePart({ day: 'numeric' })}</span>}
+                {pref.clock.month && <span>{datePart({ month: 'long' })}</span>}
+              </div>
+              {pref.clock.time && (
+                <time dateTime={now.toISOString()}>
+                  {datePart({
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: !pref.hour24,
+                  })}
+                </time>
+              )}
+            </div>
+            <Search
+              deck={working}
+              profile={profile}
+              data={data}
+              day={day}
+              bookmarks={links}
+              openTile={openTile}
+              openNote={(n) => openNote(n.id)}
+              newNote={newNote}
+              openEvent={(entry) => setDialog({ kind: 'event', entry })}
+              actions={actions}
+              fail={fail}
+            />
+          </div>
+          <div className="workspace-bar">
+            <h1>{t('Workspace', 'Рабочее пространство')}</h1>
+            <div className="button-row">
+              {extension && (
+                <button onClick={() => void quickSave()}>
+                  {t('Save page', 'Сохранить страницу')}
+                </button>
+              )}
+              <button className="primary" onClick={() => addTile()}>
+                + {t('Tile', 'Плитка')}
+              </button>
+              <button
+                onClick={() =>
+                  draft
+                    ? setDraft(undefined)
+                    : setDraft({ base: deck, data: structuredClone(deck) })
+                }
+              >
+                {draft
+                  ? t('Cancel editing', 'Отменить правки')
+                  : t('Customize', 'Настроить')}
+              </button>
+              {draft && (
+                <>
+                  <button
+                    onClick={() =>
+                      setDialog({
+                        kind: 'group',
+                        group: {
+                          id: id(),
+                          name: '',
+                          style: {},
+                          collapsed: false,
+                          pos: { ...pos(profile.groups.length), w: 6, h: 5 },
+                        },
+                      })
+                    }
+                  >
+                    {t('Add group', 'Добавить группу')}
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      void mutateDeck(() => draft.data, true, draft.base)
+                        .then((d) => {
+                          setDeck(d)
+                          setDraft(undefined)
+                        })
+                        .catch(fail)
+                    }
+                  >
+                    {t('Apply changes', 'Применить правки')}
+                  </button>
+                </>
+              )}
+              {!focus &&
+                !profile.tilesOnly &&
+                panels.map((key) => (
+                  <button
+                    key={key}
+                    aria-pressed={
+                      profile.panels.find((p) => p.id === key)?.visible
+                    }
+                    onClick={() => togglePanel(key)}
+                  >
+                    {panelName(key, t)}
+                  </button>
+                ))}
+            </div>
+          </div>
+          {renderPanels('top')}
+          {renderPanels('overlay')}
+          <div className="workspace-body">
+            {!compact && renderPanels('left')}
+            <div className="workspace-main">
+              <Workspace
+                profile={profile}
+                edit={!!draft}
+                compact={compact}
+                focus={focus}
+                update={updateProfile}
+                open={openTile}
+                editGroup={(group) => setDialog({ kind: 'group', group })}
+                note={openNote}
+                editTile={(tile) => setDialog({ kind: 'tile', tile })}
+              />
+              {focus && (
+                <section className="panel">
+                  <h2>{t('Next event', 'Ближайшее событие')}</h2>
+                  <Agenda entries={next ? [next] : []} deck={working} />
+                </section>
+              )}
+              {!focus && !!working.countdowns.length && (
+                <div className="countdowns">
+                  {working.countdowns.map((x) => (
+                    <article
+                      className="card"
+                      key={x.id}
+                      style={{ borderColor: x.color }}
+                    >
+                      <strong>{x.title}</strong>
+                      <span>
+                        {difference(day, x.date)} {t('days', 'дн.')} · {x.date}
+                      </span>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {!focus &&
+                pref.horoscope &&
+                own &&
+                birthdayDate(own, +day.slice(0, 4), pref.leap) === day && (
+                  <p className="notice">
+                    {t(
+                      'Birthday horoscope: the stars favor one less open tab.',
+                      'Гороскоп на день рождения: звёзды советуют закрыть одну вкладку.',
+                    )}
+                  </p>
+                )}
+            </div>
+            {!compact && renderPanels('right')}
+          </div>
+          {compact && (
+            <>
+              {renderPanels('left')}
+              {renderPanels('right')}
+            </>
+          )}
+          {renderPanels('bottom')}
+        </>
+      )}
+      {activeOverlay &&
+        !dialog &&
+        !profile.tilesOnly &&
+        !focus &&
+        profile.panels.some(
+          (p) => p.id === activeOverlay && p.visible && p.side === 'overlay',
+        ) && (
+          <Modal
+            size={profile.panels.find((p) => p.id === activeOverlay)?.size}
+            title={panelName(activeOverlay, t)}
+            close={() => setOverlay(undefined)}
+          >
+            {panelBody(activeOverlay)}
+          </Modal>
+        )}
+      {dialog?.kind === 'settings' && (
+        <Settings
+          day={day}
+          deck={working}
+          profile={profile}
+          close={close}
+          update={update}
+          updateProfile={updateProfile}
+          data={data}
+          fail={fail}
+        />
+      )}
+      {dialog?.kind === 'transfer' && (
+        <TransferUI deck={deck} profile={profile} close={close} fail={fail} />
+      )}
+      {dialog?.kind === 'calendar' && (
+        <Modal title={t('Calendar', 'Календарь')} close={close}>
+          <CalendarView
+            day={day}
+            forceDay={dialog.forceDay}
+            initial={dialog.date}
+            deck={working}
+            data={data}
+            fail={fail}
+          />
+        </Modal>
+      )}
+      {dialog?.kind === 'event' && (
+        <Modal title={dialog.entry.title} close={close}>
+          <Agenda entries={[dialog.entry]} deck={working} />
+        </Modal>
+      )}
+      {dialog?.kind === 'profiles' && (
+        <Modal title={t('Change profile', 'Сменить профиль')} close={close}>
+          <div className="button-row">
+            {working.profiles.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  switchProfile(p.id)
+                  close()
+                }}
+              >
+                {profileName(p)}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === 'tile' && (
+        <TileEditor
+          key={dialog.tile.id}
+          tile={dialog.tile}
+          profile={profile}
+          close={close}
+          bookmarks={links}
+          profiles={working.profiles}
+          save={(tile, profileId) => {
+            update((d) => {
+              const target = d.profiles.find((p) => p.id === profileId)
+              if (target) upsert(target.tiles, tile)
+            })
+            close()
+          }}
+          remove={() => {
+            updateProfile((p) => {
+              p.tiles = p.tiles.filter((tile) => tile.id !== dialog.tile.id)
+            })
+            close()
+          }}
+        />
+      )}
+      {dialog?.kind === 'group' && (
+        <GroupEditor
+          key={dialog.group.id}
+          group={dialog.group}
+          notes={working.notes}
+          close={close}
+          save={(group) => {
+            updateProfile((p) => upsert(p.groups, group))
+            close()
+          }}
+          remove={
+            profile.groups.some((g) => g.id === dialog.group.id)
+              ? () => {
+                  updateProfile((p) => {
+                    p.groups = p.groups.filter((g) => g.id !== dialog.group.id)
+                    for (const tile of p.tiles)
+                      if (tile.group === dialog.group.id) delete tile.group
+                  })
+                  close()
+                }
+              : undefined
+          }
+        />
+      )}
+      {dialog?.kind === 'note' && (
+        <NoteEditor
+          key={dialog.note.id}
+          note={dialog.note}
+          close={close}
+          save={(note, pin) => {
+            update((d) => {
+              upsert(d.notes, note)
+              const profile = profileOf(d)
+              if (pin && !profile.tiles.some((t) => t.note === note.id))
+                profile.tiles.push({
+                  ...newTile(note.title, '', profile.tiles.length),
+                  note: note.id,
+                })
+            })
+            close()
+          }}
+          remove={
+            working.notes.some((n) => n.id === dialog.note.id)
+              ? () => {
+                  const noteId = dialog.note.id
+                  update((d) => {
+                    d.notes = d.notes.filter((n) => n.id !== noteId)
+                    for (const p of d.profiles) {
+                      p.tiles = p.tiles.filter((t) => t.note !== noteId)
+                      for (const g of p.groups)
+                        if (g.note === noteId) delete g.note
+                    }
+                  }, true)
+                  close()
+                }
+              : undefined
+          }
+        />
+      )}
+    </main>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
