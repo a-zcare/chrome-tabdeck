@@ -19,6 +19,7 @@ import { Check, useText } from "./ui";
 import { parseSearchQuery, removeSearchFilter, type SearchSource } from "./search-query";
 type Action = { label: string; run: () => void; detail?: string; url?: string };
 type Props = {
+  className?: string
   deck: Deck;
   profile: Profile;
   setProfile: (id: string) => void;
@@ -44,6 +45,7 @@ const labels: Record<SearchSource, [string, string]> = {
   commands: ["Commands", "Команды"],
 };
 export function Search({
+  className,
   deck,
   profile,
   setProfile,
@@ -301,7 +303,7 @@ export function Search({
     list.map((s) => t(...labels[s])).join(", ");
   return (
     <div
-      className="search"
+      className={`search ${className ?? ''}`}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
       }}

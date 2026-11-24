@@ -20,7 +20,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: TabDeck
+          name: Top-Deck
           path: |
             release/*.zip
             release/*.sha256

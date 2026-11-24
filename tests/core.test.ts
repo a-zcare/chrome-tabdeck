@@ -42,6 +42,27 @@ test('Riga boundaries, DST and week start', () => {
   assert.equal(birthdayDate(b, 2028, 'leap'), '2028-02-29')
 })
 
+test('profile layout migration keeps chosen layouts and tile data', () => {
+  const previous = structuredClone(defaults()) as any
+  const profile = previous.profiles[0]
+  profile.layout = 'grid'
+  profile.compact = 'list'
+  profile.tiles[0].style = { shape: 'circle', fill: '#123456' }
+  profile.expandedBookmarks = undefined
+  profile.bookmarksCollapsed = undefined
+  profile.calendarCollapsed = undefined
+  profile.calendarUnderBookmarks = undefined
+  profile.calendarMode = undefined
+  const restored = deckSchema.parse(previous)
+  assert.equal(restored.profiles[0].layout, 'grid')
+  assert.equal(restored.profiles[0].compact, 'list')
+  assert.deepEqual(restored.profiles[0].tiles[0].style, { shape: 'circle', fill: '#123456' })
+  assert.deepEqual(restored.profiles[0].expandedBookmarks, [])
+  assert.equal(restored.profiles[0].calendarMode, 'today')
+  assert.equal(restored.profiles[0].calendarUnderBookmarks, true)
+  assert.equal(defaults().profiles[0].layout, 'compact')
+})
+
 test('nightTab shape, order, local images and unsupported URLs', () => {
   const old = {
     nightTab: true,

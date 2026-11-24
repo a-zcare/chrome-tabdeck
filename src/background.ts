@@ -53,7 +53,7 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
     if (sourceEnabled('tiles')) for (const profile of profiles) for (const tile of profile?.tiles ?? []) {
       if (tile.url) push('tile',tile.id,tile.title,profile.name,tile.url,`${tile.title} ${tile.url} ${tile.tags.join(' ')}`)
     }
-    if (sourceEnabled('notes')) for (const note of data.notes) push('note',note.id,note.title,'TabDeck · note',note.id,`${note.title} ${note.body} ${note.tags.join(' ')}`)
+    if (sourceEnabled('notes')) for (const note of data.notes) push('note',note.id,note.title,'Top Deck · note',note.id,`${note.title} ${note.body} ${note.tags.join(' ')}`)
     if (sourceEnabled('events') || sourceEnabled('birthdays') || sourceEnabled('holidays')) {
       const cached = [
         ...(google && typeof google === 'object' && 'entries' in google && Array.isArray(google.entries) ? google.entries : []),
@@ -124,7 +124,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       void chrome.notifications.create({
         type: 'basic',
         iconUrl: 'icon.png',
-        title: 'TabDeck',
+        title: 'Top Deck',
         message: birthday.name,
       })
     if (data) void scheduleBirthdays(data).catch(() => {})

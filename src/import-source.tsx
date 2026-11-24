@@ -26,7 +26,7 @@ const formats = [
   'ZIP',
   'Chrome',
   'URLs',
-  'TabDeck',
+  'Top Deck',
 ] as const
 export type Format = (typeof formats)[number]
 export function ImportSource({
@@ -190,7 +190,7 @@ export function ImportSource({
           setFormat(next)
         }}
       />
-      {!['Chrome', 'URLs', 'TabDeck'].includes(format) && (
+      {!['Chrome', 'URLs', 'Top Deck'].includes(format) && (
         <input
           type="file"
           accept=".zip,.json,.csv,.tsv,.html,.htm,.txt"
@@ -273,7 +273,7 @@ export function ImportSource({
           </button>
         </>
       )}
-      {format === 'TabDeck' && (
+      {format === 'Top Deck' && (
         <>
           <label>
             {t('Source profile', 'Исходный профиль')}

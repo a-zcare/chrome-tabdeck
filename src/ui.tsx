@@ -27,12 +27,14 @@ export function Modal({
   children,
   size,
   onPaste,
+  className,
 }: {
   title: string
   close: () => void
   children: ReactNode
   size?: number
   onPaste?: ClipboardEventHandler<HTMLDialogElement>
+  className?: string
 }) {
   const t = useText()
   const ref = useRef<HTMLDialogElement>(null)
@@ -42,7 +44,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal ${className ?? ''}`}
       style={size ? { width: `min(${size}px,94vw)` } : undefined}
       onCancel={(e) => {
         e.preventDefault()

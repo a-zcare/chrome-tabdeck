@@ -18,7 +18,7 @@ export const canonicalURL = (value: string) => {
 export const imageKey = z.string().regex(/^[0-9a-f-]{36}$/)
 export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 const day = z.iso.date()
-const layout = z.enum(['grid', 'list', 'free'])
+const layout = z.enum(['compact', 'grid', 'list', 'free'])
 const style = z.object({
   shape: z.enum(['square', 'rectangle', 'rounded', 'circle']).optional(),
   label: z.enum(['top', 'bottom', 'overlay', 'hover', 'hidden']).optional(),
@@ -42,6 +42,7 @@ const theme = z.object({
     'custom',
     'neon',
     'graphite',
+    'midnight',
     'paper',
   ]),
   bg: color,
@@ -163,7 +164,7 @@ const profile = z.object({
   name: z.string(),
   theme,
   layout,
-  compact: layout.exclude(['free']),
+  compact: z.enum(['compact', 'grid', 'list']).default('compact'),
   groups: z.array(group),
   tiles: z.array(tile),
   panels: z
@@ -171,6 +172,11 @@ const profile = z.object({
     .length(3)
     .refine((items) => new Set(items.map((item) => item.id)).size === 3),
   tilesOnly: z.boolean(),
+  expandedBookmarks: z.array(z.string()).default([]),
+  bookmarksCollapsed: z.boolean().default(false),
+  calendarCollapsed: z.boolean().default(false),
+  calendarUnderBookmarks: z.boolean().default(true),
+  calendarMode: z.enum(['today', 'week', 'month']).default('today'),
 })
 const birthday = z
   .object({
@@ -370,15 +376,20 @@ export function defaults(): Deck {
     name,
     theme: {
       ...defaultTheme,
-      mode: i === 1 ? 'paper' : i === 2 ? 'graphite' : 'dark',
+      mode: i === 1 ? 'paper' : 'graphite',
     },
-    layout: i === 1 ? 'list' : 'grid',
-    compact: 'grid',
+    layout: i === 1 ? 'list' : 'compact',
+    compact: 'compact',
     groups: [],
     tiles: [],
     tilesOnly: false,
+    expandedBookmarks: [],
+    bookmarksCollapsed: false,
+    calendarCollapsed: false,
+    calendarUnderBookmarks: true,
+    calendarMode: 'today',
     panels: [
-      { id: 'bookmarks', side: 'left', visible: false, size: 260 },
+      { id: 'bookmarks', side: 'right', visible: true, size: 310 },
       { id: 'calendar', side: 'right', visible: true, size: 310 },
       { id: 'notes', side: 'right', visible: false, size: 310 },
     ],

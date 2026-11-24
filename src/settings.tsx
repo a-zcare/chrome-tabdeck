@@ -8,6 +8,7 @@ export const themeColors: Record<string, [string, string, string]> = {
   light: ['#e9eff7', '#14223a', '#16664e'],
   neon: ['#160d27', '#faf0ff', '#75ffdd'],
   graphite: ['#202124', '#eeeeee', '#b5c6dc'],
+  midnight: ['#111827', '#e5eaf4', '#8bb8ff'],
   paper: ['#f2ead8', '#382b1f', '#71511c'],
 }
 export function Settings({
@@ -21,6 +22,7 @@ export function Settings({
   fail,
   help,
   initialTab,
+  transfer,
 }: {
   deck: Deck
   profile: Profile
@@ -32,6 +34,7 @@ export function Settings({
   fail: (e: unknown) => void
   help: () => void
   initialTab?: string
+  transfer: () => void
 }) {
   const t = useText()
   const pref = deck.preferences
@@ -40,14 +43,16 @@ export function Settings({
   const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles','bookmarks'])
   useEffect(() => { if (globalThis.chrome?.storage?.local) void globalThis.chrome.storage.local.get('omniboxSources').then((value) => { if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources) }) }, [])
   return (
-    <Modal title={t('Settings', 'Настройки')} close={close}>
-      <nav className="button-row">
+    <Modal title={t('Settings', 'Настройки')} close={close} className="settings-modal">
+      <div className="settings-body"><nav className="settings-nav">
         {[
           ['appearance', t('Appearance', 'Оформление')],
-          ['panels', t('Panels', 'Панели')],
+          ['panels', t('Layout & panels', 'Раскладка и панели')],
           ['search', t('Search & clock', 'Поиск и часы')],
           ['calendar', t('Calendar', 'Календарь')],
           ['help', t('Help', 'Помощь')],
+          ['transfer', t('Import & backup', 'Импорт и копии')],
+          ['about', t('About extension', 'О расширении')],
         ].map(([key, label]) => (
           <button
             key={key}
@@ -58,6 +63,7 @@ export function Settings({
           </button>
         ))}
       </nav>
+      <div className="settings-content">
       {tab === 'appearance' && (
         <section className="form-grid">
           <Options
@@ -70,6 +76,9 @@ export function Settings({
               })
             }
           />
+          <div className="theme-swatches" role="group" aria-label={t('Theme previews','Предпросмотр тем')}>
+            {(['graphite','neon','midnight','paper','light','dark','system'] as const).map((mode)=><button type="button" key={mode} aria-pressed={profile.theme.mode===mode} onClick={()=>updateProfile((p)=>{p.theme.mode=mode})} title={mode}><span style={{background:themeColors[mode==='system'?'graphite':mode][0]}}/><span style={{background:themeColors[mode==='system'?'graphite':mode][2]}}/><small>{mode}</small></button>)}
+          </div>
           <Options
             label={t('Theme', 'Тема')}
             value={profile.theme.mode}
@@ -80,6 +89,7 @@ export function Settings({
               'custom',
               'neon',
               'graphite',
+              'midnight',
               'paper',
             ]}
             set={(v) =>
@@ -154,7 +164,7 @@ export function Settings({
           <Options
             label={t('Wide layout', 'Широкая раскладка')}
             value={profile.layout}
-            items={['grid', 'list', 'free']}
+            items={['compact', 'grid', 'list', 'free']}
             set={(v) =>
               updateProfile((p) => {
                 p.layout = v
@@ -164,7 +174,7 @@ export function Settings({
           <Options
             label={t('Compact layout', 'Компактная раскладка')}
             value={profile.compact}
-            items={['grid', 'list']}
+            items={['compact', 'grid', 'list']}
             set={(v) =>
               updateProfile((p) => {
                 p.compact = v
@@ -175,6 +185,7 @@ export function Settings({
       )}
       {tab === 'panels' && (
         <section className="stack">
+          <Check label={t('Calendar below Chrome bookmarks','Календарь под закладками')} value={profile.calendarUnderBookmarks} set={(v)=>updateProfile((p)=>{p.calendarUnderBookmarks=v})}/>
           {profile.panels.map((p, i) => (
             <article key={p.id} className="card form-grid">
               <Check
@@ -387,6 +398,9 @@ export function Settings({
         <h3>{t('Keyboard','Клавиатура')}</h3><p>↑ / ↓ · Enter · Escape · {pref.shortcut}</p>
         <p>{t('Import opens from the Transfer button. Preview rows and duplicate decisions before applying. Backups include local pictures; restore from Settings → Backup.','Импорт откройте кнопкой переноса. До применения проверьте предпросмотр и правила дубликатов. Резервная копия включает локальные картинки; восстановление доступно в Настройки → Резервная копия.')}</p>
       </section>}
+      {tab === 'transfer' && <section className="stack"><h2>{t('Import & backup','Импорт и копии')}</h2><p>{t('Preview an import or create and restore a full local archive.','Просмотрите импорт или создайте и восстановите полный локальный архив.')}</p><button className="primary" onClick={transfer}>{t('Open import & backup','Открыть импорт и копии')}</button></section>}
+      {tab === 'about' && <section className="stack"><h2>Top Deck</h2><p>{t('Compact personal workspace for Chrome new tabs. Local-first, no account required.','Компактное рабочее пространство для новых вкладок Chrome. Локальная работа без обязательной регистрации.')}</p><dl><dt>{t('Extension version','Версия расширения')}</dt><dd>1.0.0</dd><dt>Manifest</dt><dd>V3</dd><dt>{t('Default time zone','Часовой пояс по умолчанию')}</dt><dd>Europe/Riga</dd></dl></section>}
+      </div></div>
     </Modal>
   )
 }

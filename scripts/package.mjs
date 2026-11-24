@@ -14,7 +14,7 @@ async function collect(folder = 'dist', prefix = '') {
 }
 await collect()
 const { version } = JSON.parse(Buffer.from(files['manifest.json']))
-const archive = 'TabDeck-' + version + '.zip'
+const archive = 'Top-Deck-' + version + '.zip'
 await mkdir('release', { recursive: true })
 const bytes = zipSync(files, { level: 6 })
 await writeFile(join('release', archive), bytes)
