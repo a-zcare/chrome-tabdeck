@@ -1,0 +1,440 @@
+import { z } from 'zod'
+import gallery from './gallery.json'
+
+export const id = () => crypto.randomUUID()
+export const safeURL = (value: string) => {
+  try {
+    return ['https:', 'http:'].includes(new URL(value).protocol)
+  } catch {
+    return false
+  }
+}
+export const canonicalURL = (value: string) => {
+  if (!safeURL(value)) return ''
+  const url = new URL(value)
+  url.hash = ''
+  return url.href
+}
+export const imageKey = z.string().regex(/^[0-9a-f-]{36}$/)
+export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
+const day = z.iso.date()
+const layout = z.enum(['grid', 'list', 'free'])
+const style = z.object({
+  shape: z.enum(['square', 'rectangle', 'rounded', 'circle']).optional(),
+  label: z.enum(['top', 'bottom', 'overlay', 'hover', 'hidden']).optional(),
+  fill: color.optional(),
+  text: color.optional(),
+  border: color.optional(),
+  shadow: z.boolean().optional(),
+  opacity: z.number().min(10).max(100).optional(),
+  padding: z.number().min(0).max(32).optional(),
+  radius: z.number().min(0).max(60).optional(),
+  fit: z.enum(['cover', 'contain']).optional(),
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
+})
+export type Style = z.infer<typeof style>
+const theme = z.object({
+  mode: z.enum([
+    'dark',
+    'light',
+    'system',
+    'custom',
+    'neon',
+    'graphite',
+    'paper',
+  ]),
+  bg: color,
+  ink: color,
+  accent: color,
+  surface: style
+    .pick({ border: true, shadow: true, opacity: true, padding: true })
+    .optional(),
+})
+const position = z.object({
+  x: z.number().int().min(0).max(47),
+  y: z.number().int().min(0).max(999),
+  w: z.number().int().min(1).max(12),
+  h: z.number().int().min(1).max(12),
+})
+export const panels = ['bookmarks', 'calendar', 'notes'] as const
+export type Panel = (typeof panels)[number]
+const panel = z.object({
+  id: z.enum(panels),
+  side: z.enum(['left', 'right', 'top', 'bottom', 'overlay']),
+  visible: z.boolean(),
+  size: z.number().int().min(180).max(900),
+})
+const note = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: z.string(),
+  tags: z.array(z.string()),
+})
+const group = z.object({
+  id: z.string(),
+  name: z.string(),
+  collapsed: z.boolean(),
+  style,
+  note: z.string().optional(),
+  pos: position,
+})
+export const artworkRef = z.union([
+  z.object({ gallery: z.string().refine((name) => gallery.includes(name)) }),
+  z.object({ local: imageKey }),
+])
+export type ArtworkRef = z.infer<typeof artworkRef>
+export const catalogID = z.string().regex(/^(brand|icon)-[a-z0-9-]{1,80}$/)
+const layerPosition = {
+  scale: z.number().min(20).max(200).optional(),
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
+}
+const appearance = z.object({
+  background: z.object({
+    visible: z.boolean(),
+    kind: z.enum(['color', 'gradient', 'image']),
+    color: color.optional(),
+    second: color.optional(),
+    image: artworkRef.optional(),
+    ...layerPosition,
+  }),
+  symbol: z.object({
+    visible: z.boolean(),
+    kind: z.enum(['logo', 'icon', 'letter', 'emoji', 'image']),
+    asset: catalogID.optional(),
+    text: z.string().max(32).optional(),
+    image: artworkRef.optional(),
+    color: color.optional(),
+    ...layerPosition,
+  }),
+  label: z.object({ visible: z.boolean(), backing: color.optional() }),
+  badge: z.object({ visible: z.boolean(), text: z.string().max(24) }),
+})
+export type Appearance = z.infer<typeof appearance>
+export const presetStyle = z.object({
+  style,
+  appearance: appearance.optional(),
+  image: artworkRef.optional(),
+})
+export type PresetStyle = z.infer<typeof presetStyle>
+const visualLibrary = z.object({
+  images: z.array(z.object({ id: imageKey, name: z.string().max(180) })),
+  favorite: z.array(z.string().max(100)),
+  recent: z.array(z.string().max(100)).max(40),
+  presets: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().min(1).max(60),
+        visual: presetStyle,
+      }),
+    )
+    .max(50),
+})
+export type VisualLibrary = z.infer<typeof visualLibrary>
+export const emptyLibrary = (): VisualLibrary => ({
+  images: [],
+  favorite: [],
+  recent: [],
+  presets: [],
+})
+const tile = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    caption: z.string().optional(),
+    url: z.string().refine((value) => value === '' || safeURL(value)),
+    note: z.string().optional(),
+    group: z.string().optional(),
+    tags: z.array(z.string()),
+    favorite: z.boolean(),
+    later: z.boolean(),
+    image: artworkRef.optional(),
+    appearance: appearance.optional(),
+    style,
+    pos: position,
+    opened: z.number().optional(),
+    blank: z.boolean(),
+  })
+  .refine((item) => Boolean(item.url || item.note))
+const profile = z.object({
+  id: z.string(),
+  name: z.string(),
+  theme,
+  layout,
+  compact: layout.exclude(['free']),
+  groups: z.array(group),
+  tiles: z.array(tile),
+  panels: z
+    .array(panel)
+    .length(3)
+    .refine((items) => new Set(items.map((item) => item.id)).size === 3),
+  tilesOnly: z.boolean(),
+})
+const birthday = z
+  .object({
+    id: z.string(),
+    name: z.string().min(1),
+    month: z.number().int().min(1).max(12),
+    day: z.number().int().min(1).max(31),
+    year: z.number().int().min(1).max(9999).optional(),
+    remind: z.boolean(),
+    own: z.boolean(),
+  })
+  .refine(
+    (item) =>
+      day.safeParse(
+        `${String(item.year ?? 2000).padStart(4, '0')}-${String(item.month).padStart(2, '0')}-${String(item.day).padStart(2, '0')}`,
+      ).success,
+  )
+export const sources = [
+  'tiles',
+  'bookmarks',
+  'notes',
+  'birthdays',
+  'holidays',
+  'events',
+] as const
+export const deckSchema = z
+  .object({
+    version: z.literal(1),
+    active: z.string(),
+    profiles: z.array(profile).min(1),
+    preferences: z.object({
+      language: z.enum(['en', 'ru']),
+      hour24: z.boolean(),
+      monday: z.boolean(),
+      zone: z.string().refine((zone) => {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: zone })
+          return true
+        } catch {
+          return false
+        }
+      }),
+      clock: z.object({
+        time: z.boolean(),
+        date: z.boolean(),
+        month: z.boolean(),
+        weekday: z.boolean(),
+      }),
+      sources: z.record(z.enum(sources), z.boolean()),
+      searchDefaults: z.array(z.enum(sources)).optional(),
+      contextHints: z.boolean().optional(),
+      shortcut: z.string(),
+      pinnedShortcut: z.enum(['off', 'alt', 'shift']).optional(),
+      sync: z.boolean(),
+      horoscope: z.boolean(),
+      leap: z.enum(['feb28', 'mar1', 'leap']),
+      today: z.object({
+        events: z.boolean(),
+        holidays: z.boolean(),
+        birthdays: z.boolean(),
+      }),
+      view: z.enum(['day', 'week', 'month']),
+      calendarTab: z.boolean(),
+    }),
+    visualLibrary: visualLibrary.optional(),
+    notes: z.array(note),
+    birthdays: z.array(birthday),
+    folders: z.array(z.string()),
+    countdowns: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        date: day,
+        color,
+        disabled: z.boolean().optional(),
+      }),
+    ),
+    countries: z.array(
+      z.object({ code: z.string().regex(/^[A-Z]{2}$/), color }),
+    ),
+    holidayTypes: z.array(z.string()),
+    regions: z.array(z.string()),
+  })
+  .superRefine((deck, ctx) => {
+    const unique = (items: { id: string }[]) =>
+      new Set(items.map((item) => item.id)).size === items.length
+    if (
+      !unique(deck.profiles) ||
+      !unique(deck.notes) ||
+      !unique(deck.birthdays) ||
+      !unique(deck.countdowns) ||
+      !deck.profiles.some((p) => p.id === deck.active)
+    )
+      ctx.addIssue({ code: 'custom', message: 'Invalid workspace identifiers' })
+    for (const p of deck.profiles) {
+      if (
+        !unique(p.groups) ||
+        !unique(p.tiles) ||
+        p.tiles.some(
+          (t) => t.group && !p.groups.some((g) => g.id === t.group),
+        ) ||
+        [...p.tiles, ...p.groups].some(
+          (item) => item.note && !deck.notes.some((n) => n.id === item.note),
+        )
+      )
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Invalid group or note references',
+        })
+    }
+  })
+export type Deck = z.infer<typeof deckSchema>
+export type Profile = Deck['profiles'][number]
+export type Tile = Profile['tiles'][number]
+export type Group = Profile['groups'][number]
+export type Note = Deck['notes'][number]
+export type Birthday = Deck['birthdays'][number]
+export const pos = (i = 0) => ({
+  x: (i % 6) * 2,
+  y: Math.floor(i / 6) * 2,
+  w: 2,
+  h: 2,
+})
+export const newTile = (title: string, url: string, index = 0): Tile => ({
+  id: id(),
+  title,
+  url,
+  tags: [],
+  favorite: false,
+  later: false,
+  blank: true,
+  style: {},
+  pos: pos(index),
+})
+export const defaultTheme: Profile['theme'] = {
+  mode: 'dark',
+  bg: '#101622',
+  ink: '#edf3ff',
+  accent: '#a4f0ce',
+}
+export const themeSchema = theme
+export const templateSchema = z.object({
+  version: z.literal(1),
+  kind: z.literal('tabdeck-template'),
+  theme,
+  layout,
+  compact: profile.shape.compact,
+  panels: profile.shape.panels,
+  tilePresets: z
+    .array(
+      presetStyle.refine((value) =>
+        [
+          value.image,
+          value.appearance?.background.image,
+          value.appearance?.symbol.image,
+        ].every((ref) => !ref || 'gallery' in ref),
+      ),
+    )
+    .max(50)
+    .optional(),
+})
+export const makeTemplate = (
+  { theme, layout, compact, panels }: Profile,
+  presets: VisualLibrary['presets'] = [],
+) =>
+  templateSchema.parse({
+    version: 1,
+    kind: 'tabdeck-template',
+    theme,
+    layout,
+    compact,
+    panels,
+    tilePresets: presets.length
+      ? presets.map(({ visual }) => {
+          const clean = structuredClone(visual)
+          delete clean.image
+          if (clean.appearance) {
+            for (const layer of [
+              clean.appearance.background,
+              clean.appearance.symbol,
+            ]) {
+              if (layer.image) {
+                delete layer.image
+                if (layer.kind === 'image') layer.visible = false
+              }
+            }
+            delete clean.appearance.symbol.text
+            clean.appearance.badge = { text: '', visible: false }
+          }
+          return clean
+        })
+      : undefined,
+  })
+export function defaults(): Deck {
+  const profiles: Profile[] = ['work', 'study', 'personal'].map((name, i) => ({
+    id: name,
+    name,
+    theme: {
+      ...defaultTheme,
+      mode: i === 1 ? 'paper' : i === 2 ? 'graphite' : 'dark',
+    },
+    layout: i === 1 ? 'list' : 'grid',
+    compact: 'grid',
+    groups: [],
+    tiles: [],
+    tilesOnly: false,
+    panels: [
+      { id: 'bookmarks', side: 'left', visible: false, size: 260 },
+      { id: 'calendar', side: 'right', visible: true, size: 310 },
+      { id: 'notes', side: 'right', visible: false, size: 310 },
+    ],
+  }))
+  const work = profiles[0]
+  work.groups.push({
+    id: 'tools',
+    name: 'Tools',
+    collapsed: false,
+    style: {},
+    pos: { x: 0, y: 0, w: 12, h: 7 },
+  })
+  work.tiles = [
+    ['GitHub', 'https://github.com', 'github'],
+    ['Google Calendar', 'https://calendar.google.com', 'google'],
+    ['Gmail', 'https://mail.google.com', 'gmail'],
+    ['Figma', 'https://figma.com', 'figma'],
+    ['ChatGPT', 'https://chatgpt.com', 'chatgpt'],
+    ['YouTube', 'https://youtube.com', 'youtube'],
+  ].map(([title, url, image], i) => ({
+    ...newTile(title, url, i),
+    group: 'tools',
+    image: { gallery: image + '.webp' },
+  }))
+  return {
+    version: 1,
+    active: 'work',
+    profiles,
+    notes: [],
+    birthdays: [],
+    countdowns: [],
+    folders: [],
+    countries: [],
+    holidayTypes: [],
+    regions: [],
+    preferences: {
+      language: 'en',
+      hour24: true,
+      monday: true,
+      zone: 'Europe/Riga',
+      clock: { time: true, date: true, month: true, weekday: true },
+      sources: {
+        tiles: true,
+        bookmarks: true,
+        notes: true,
+        birthdays: true,
+        holidays: true,
+        events: true,
+      },
+      shortcut: '/',
+      sync: false,
+      horoscope: false,
+      leap: 'feb28',
+      today: { events: true, birthdays: true, holidays: true },
+      view: 'week',
+      calendarTab: false,
+    },
+  }
+}

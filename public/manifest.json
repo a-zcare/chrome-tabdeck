@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "omnibox": { "keyword": "td" },
+  "name": "TabDeck",
+  "version": "1.3.0",
+  "description": "Custom Chrome new tab with visual bookmarks, notes, unified search, and Google Calendar.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "activeTab",
+    "alarms",
+    "notifications"
+  ],
+  "optional_permissions": [
+    "bookmarks",
+    "tabs",
+    "identity",
+    "favicon"
+  ],
+  "optional_host_permissions": [
+    "https://www.googleapis.com/*",
+    "https://date.nager.at/*"
+  ],
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "side_panel": {
+    "default_path": "index.html?side"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open TabDeck"
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}
