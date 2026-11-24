@@ -178,7 +178,8 @@ test('notes, independent panels, user images, backups and browser restart/update
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await expect(
     page.getByRole('button', { name: 'Offline image', exact: true }),
   ).toBeVisible()
@@ -189,6 +190,8 @@ test('notes, independent panels, user images, backups and browser restart/update
   await page.getByRole('button',{name:'Import & backup'}).click()
   await page.getByLabel('Backup or nightTab file').setInputFiles(path)
   await page.getByRole('button',{name:'Restore and replace workspace'}).click()
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await expect(page.getByRole('button',{name:'Offline image',exact:true})).toBeVisible()
   await expect(page.getByRole('complementary',{name:'Notes'})).toContainText('Research')
   await context.setOffline(true)
@@ -278,6 +281,8 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
   await page.getByLabel('TabDeck fixture folder').check()
   await page.getByRole('button', { name: 'Preview selected folders' }).click()
   await page.getByRole('button', { name: 'Merge into current profile' }).click()
+  await expect(page.getByRole('status')).toContainText('Imported: 1')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await expect(
     page.getByRole('button', { name: 'Bookmark from Chrome', exact: true }),
   ).toBeVisible()
@@ -368,17 +373,21 @@ test('nightTab import preview, replacement and recovery with a fixture', async (
       .getByText('Imported link · https://example.com/tabdeck'),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Replace tiles and groups' }).click()
+  await expect(page.getByRole('status')).toContainText('Imported: 2')
+  await expect(page.getByRole('status')).toContainText('Skipped: 0')
   await expect(
     page.getByRole('button', { name: 'GitHub', exact: true }),
   ).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: 'Imported link' }).locator('img'),
   ).toHaveAttribute('src', 'gallery/github.webp')
-  await open()
-  await page.getByRole('button', { name: 'Restore recovery point' }).click()
+  await page.getByRole('button',{name:'Undo import'}).click()
+  await expect(page.getByRole('heading',{name:'Import undone'})).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'GitHub', exact: true }),
   ).toBeVisible()
+  await expect(page.getByRole('button',{name:'Imported link',exact:true})).toHaveCount(0)
+  await page.getByRole('button',{name:'Close import summary'}).click()
 })
 test('editor cancellation, group movement and localized keyboard commands', async () => {
   await page.getByRole('button', { name: 'Customize' }).click()
@@ -597,7 +606,8 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await context.close()
   await launch('restore-to-fresh-profile')
   await page.getByRole('button', { name: 'Import & backup' }).click()
@@ -605,7 +615,8 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await context.close()
   await launch('restore-to-fresh-profile')
   await context.setOffline(true)
@@ -770,6 +781,9 @@ test('unified import handles nested HTML, manual CSV mapping, repeated imports a
   await expect(
     page.getByRole('heading', { name: 'Parent › Child' }),
   ).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Imported: 1')
+  await expect(page.getByRole('status')).toContainText('Skipped: 0')
+  await page.getByRole('button',{name:'Close import summary'}).click()
   const csv = Buffer.from(
     'Destino,Nombre,Carpeta,Orden\nhttps://fixture.test/a,Duplicate,Imported,2\nhttps://fixture.test/b,New entry,Imported,1',
   )
@@ -799,12 +813,15 @@ test('unified import handles nested HTML, manual CSV mapping, repeated imports a
       animations: 'disabled',
     })
   await page.getByRole('button', { name: 'Merge into current profile' }).click()
+  await expect(page.getByRole('status')).toContainText('Imported: 1')
+  await expect(page.getByRole('status')).toContainText('Skipped: 1')
   await expect(
     page.getByRole('button', { name: 'New entry', exact: true }),
   ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Duplicate', exact: true }),
   ).toHaveCount(0)
+  await page.getByRole('button',{name:'Close import summary'}).click()
   await open()
   await map()
   await expect(page.getByText(/Duplicates: 2/)).toBeVisible()
