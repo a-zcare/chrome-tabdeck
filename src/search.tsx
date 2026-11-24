@@ -303,7 +303,7 @@ export function Search({
     list.map((s) => t(...labels[s])).join(", ");
   return (
     <div
-      className={`search ${className ?? ''}`}
+      className={`search ${className ?? ''} ${deck.preferences.advancedSearch ? '' : 'mini-search'}`}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
       }}
@@ -362,7 +362,7 @@ export function Search({
           {!command && (
             <>
               <div className="search-scope">
-                <strong>{t("What to search", "Что искать")}</strong>
+                
                 <button
                   aria-pressed={selectedSources === null}
                   onClick={() => setSelectedSources(null)}
@@ -375,13 +375,14 @@ export function Search({
                 >
                   {t("Choose sources", "Выбрать источники")} ▾
                 </button>
-                {selectedSources && (
+                {deck.preferences.advancedSearch && selectedSources && (
                   <button onClick={() => setSelectedSources(null)}>
                     {t("Reset filters", "Сбросить фильтры")} ×
                   </button>
                 )}
               </div>
-              {sourceMenu && (
+              {!deck.preferences.advancedSearch && sourceMenu && <select aria-label={t("Search source", "Источник поиска")} value={selectedSources?.[0] ?? ""} onChange={(event) => setSelectedSources(event.target.value ? [event.target.value as SearchSource] : null)}><option value="">{t("Everything", "Всё")}</option>{(["tiles","bookmarks","notes","events","birthdays","holidays"] as SearchSource[]).map((source) => <option key={source} value={source}>{t(...labels[source])}</option>)}</select>}
+              {deck.preferences.advancedSearch && sourceMenu && (
                 <div className="filters source-options">
                   {(
                     [
