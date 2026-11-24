@@ -16,7 +16,7 @@ import {
 } from "./model";
 import { extension } from "./storage";
 import { Check, useText } from "./ui";
-import { parseSearchQuery, type SearchSource } from "./search-query";
+import { parseSearchQuery, removeSearchFilter, type SearchSource } from "./search-query";
 type Action = { label: string; run: () => void; detail?: string; url?: string };
 type Props = {
   deck: Deck;
@@ -435,14 +435,7 @@ export function Search({
                   <button
                     key={s}
                     onClick={() =>
-                      setQuery(
-                        query
-                          .replace(
-                            /(?:заметки|notes|закладки|bookmarks|календарь|calendar):\s*(?:"[^"]+"|'[^']+'|[^\s]+)/gi,
-                            "",
-                          )
-                          .trim(),
-                      )
+                      setQuery(removeSearchFilter(query, "source", s))
                     }
                   >
                     {t(...labels[s])} ×
@@ -451,7 +444,7 @@ export function Search({
                 {parsed.tag && (
                   <button
                     onClick={() =>
-                      setQuery(query.replace(/(?:тег|tag):[^\s]+/gi, "").trim())
+                      setQuery(removeSearchFilter(query, "tag"))
                     }
                   >
                     #{parsed.tag} ×
@@ -460,11 +453,7 @@ export function Search({
                 {parsed.profile && (
                   <button
                     onClick={() =>
-                      setQuery(
-                        query
-                          .replace(/(?:профиль|profile):[^\s]+/gi, "")
-                          .trim(),
-                      )
+                      setQuery(removeSearchFilter(query, "profile"))
                     }
                   >
                     {parsed.profile} ×
