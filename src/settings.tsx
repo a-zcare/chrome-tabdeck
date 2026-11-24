@@ -5,12 +5,12 @@ import { CalendarSettings } from './calendar-ui'
 import type { readCalendar } from './calendar'
 
 export const themeColors: Record<string, [string, string, string]> = {
-  dark: ['#101622', '#edf3ff', '#a4f0ce'],
-  light: ['#e9eff7', '#14223a', '#16664e'],
+  dark: ['#11161d', '#f2f4f7', '#88c0d0'],
+  light: ['#eef2f4', '#18232b', '#326b72'],
   neon: ['#160d27', '#faf0ff', '#75ffdd'],
-  graphite: ['#202124', '#eeeeee', '#b5c6dc'],
-  midnight: ['#111827', '#e5eaf4', '#8bb8ff'],
-  paper: ['#f2ead8', '#382b1f', '#71511c'],
+  graphite: ['#20262d', '#edf1f4', '#9fc6cf'],
+  midnight: ['#121a28', '#e9edf5', '#8bb8ff'],
+  paper: ['#f4f1e9', '#292d2a', '#56775d'],
 }
 const themeLabels: Record<string, [string, string]> = {
   graphite: ['Graphite', 'Графит'], neon: ['Neon', 'Неон'],
@@ -156,9 +156,9 @@ export function Settings({
     d.active = base.id
   })
   const nav = [
-    ['layout', t('Layout', 'Раскладка')],
-    ['appearance', t('Appearance', 'Оформление')],
-    ['sidebar', t('Sidebar', 'Боковая панель')],
+    ['layout', t('Tiles & grid', 'Плитки и сетка')],
+    ['appearance', t('Themes', 'Темы')],
+    ['sidebar', t('Panels', 'Панели')],
     ['profiles', t('Profiles', 'Профили')],
     ['general', t('General', 'Общие')],
     ['import', t('Import & backup', 'Импорт и копии')],
@@ -173,7 +173,7 @@ export function Settings({
         </nav>
         <div className="settings-content">
           {tab === 'layout' && <section className="stack settings-section">
-            <header className="section-title-row"><div><h3>{t('Layout', 'Раскладка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
+            <header className="section-title-row"><div><h3>{t('Tiles & grid', 'Плитки и сетка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
             <label>{t('Tile layout', 'Вид плиток')}<select aria-label={t('Tile layout', 'Вид плиток')} value={profile.layout === 'list' ? 'list' : profile.layout === 'free' ? 'free' : 'tiles'} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.layout = value === 'list' ? 'list' : value === 'free' ? 'free' : 'compact'; if (value !== 'free') p.compact = value === 'list' ? 'list' : 'compact' }) }}><option value="tiles">{t('Tiles', 'Плитки')}</option><option value="list">{t('List', 'Список')}</option><option value="free">{t('Free placement', 'Свободная раскладка')}</option></select></label>
             <label>{t('Tile size', 'Размер плиток')}<select aria-label={t('Tile size', 'Размер плиток')} value={profile.tileSizing.size} onChange={(e) => { const size = e.target.value as Profile['tileSizing']['size']; updateProfile((p) => { p.tileSizing.size = size }) }}><option value="small">{t('Small', 'Маленькие')}</option><option value="medium">{t('Medium', 'Средние')}</option><option value="large">{t('Large', 'Большие')}</option><option value="custom">{t('Custom', 'Свой размер')}</option></select></label>
             {profile.tileSizing.size === 'custom' && <div className="form-grid custom-size-fields">{(['width', 'height', 'gap'] as const).map((key) => <label key={key}>{key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')}<input aria-label={key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')} type="number" min={key === 'gap' ? 0 : 48} max={280} value={profile.tileSizing[key]} onChange={(e) => { const value = Math.max(key === 'gap' ? 0 : 48, Math.min(280, +e.target.value || 0)); updateProfile((p) => { p.tileSizing[key] = value }) }} /></label>)}</div>}
@@ -184,7 +184,7 @@ export function Settings({
           </section>}
 
           {tab === 'appearance' && <section className="stack settings-section">
-            <h3>{t('Appearance', 'Оформление')}</h3>
+            <h3>{t('Themes', 'Темы')}</h3>
             <div className="theme-swatches" role="group" aria-label={t('Choose a theme', 'Выберите тему')}>
               {(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system'] as const).map((mode) => <button type="button" key={mode} aria-pressed={profile.theme.mode === mode} onClick={() => updateProfile((p) => { p.theme.mode = mode })} title={t(...themeLabels[mode])}><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][0] }} /><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][2] }} /><small>{t(...themeLabels[mode])}</small></button>)}
             </div>
@@ -194,7 +194,7 @@ export function Settings({
           </section>}
 
           {tab === 'sidebar' && <section className="stack settings-section">
-            <h3>{t('Sidebar', 'Боковая панель')}</h3>
+            <h3>{t('Panels', 'Панели')}</h3>
             {profile.panels.map((panel, i) => <article className="card sidebar-setting" key={panel.id}>
               <Check label={panelName(panel.id, t)} value={panel.visible} set={(value) => updateProfile((p) => { p.panels[i].visible = value })} />
               {panel.id === 'calendar' && <><Check label={t('Calendar below bookmarks', 'Календарь под закладками')} value={profile.calendarUnderBookmarks} set={(value) => updateProfile((p) => { p.calendarUnderBookmarks = value })} /><label>{t('Calendar view', 'Вид календаря')}<select aria-label={t('Calendar view', 'Вид календаря')} value={profile.calendarMode} onChange={(e) => { const value = e.target.value as Profile['calendarMode']; updateProfile((p) => { p.calendarMode = value }) }}><option value="today">{t('Today', 'Сегодня')}</option><option value="week">{t('Week', 'Неделя')}</option><option value="month">{t('Month', 'Месяц')}</option></select></label><button type="button" onClick={() => setTab('calendar')}>{t('Configure calendar', 'Настроить календарь')}</button></>}

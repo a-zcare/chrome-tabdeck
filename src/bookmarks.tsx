@@ -87,7 +87,7 @@ export function Bookmarks({
   const links = (title: string, url: string) => (
     <div className="item-row bookmark-link-row">
       <a href={url} target="_blank" rel="noreferrer">
-        <span aria-hidden="true" className="bookmark-link-icon">↗</span><span>{title || url}</span>
+        <span aria-hidden="true" className="bookmark-favicon"><span>◉</span><img loading="lazy" src={`chrome://favicon2/?size=32&page_url=${encodeURIComponent(url)}`} onError={(event)=>{event.currentTarget.hidden=true}} alt="" /></span><span>{title || url}</span>
       </a>
       {editing && <button
         title={t('Save as tile', 'Сохранить плиткой')}

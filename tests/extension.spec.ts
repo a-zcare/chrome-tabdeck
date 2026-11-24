@@ -74,10 +74,12 @@ async function menuAction(name: string) {
 }
 async function openSettings() {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Layout', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tiles & grid', exact: true })).toBeVisible()
 }
 
 test('new tab override, offline gallery and Chrome bookmarks', async () => {
+  const setup = page.getByRole('button', { name: 'Skip setup' })
+  if (await setup.isVisible().catch(() => false)) await setup.click()
   const tab = await context.newPage()
   await tab.goto('chrome://newtab/')
   await expect(tab.getByRole('button', { name: 'GitHub', exact: true })).toBeVisible()
@@ -92,8 +94,9 @@ test('new tab override, offline gallery and Chrome bookmarks', async () => {
     )
     .toBeGreaterThan(0)
   await context.setOffline(false)
-  const bookmarkToggle = page.getByRole('button', { name: 'Chrome bookmarks', exact: true })
-  if (await bookmarkToggle.getAttribute('aria-pressed') !== 'true') await bookmarkToggle.click()
+  await page.evaluate(async () => { const { deck } = await chrome.storage.local.get('deck'); (deck as any).profiles.find((p: any) => p.id === (deck as any).active).panels.find((p: any) => p.id === 'bookmarks').visible = true; await chrome.storage.local.set({ deck }) })
+  await page.reload()
+  await page.getByRole('button', { name: 'Allow Chrome bookmarks' }).waitFor()
   await expect(page.getByRole('button', { name: 'Allow Chrome bookmarks' })).toBeVisible()
   const worker = context.serviceWorkers()[0]
   // The extension still needs a real optional permission. Puppeteer/CDP cannot answer native permission bubbles in headless mode.
@@ -104,6 +107,9 @@ test('new tab override, offline gallery and Chrome bookmarks', async () => {
 })
 
 test('notes, independent panels, user images, backups and browser restart/update', async () => {
+  const setup = page.getByRole('button', { name: 'Skip setup' })
+  if (await setup.isVisible().catch(() => false)) await setup.click()
+  await menuAction('Edit tiles')
   await menuAction('Show panel · Notes')
   await page.getByRole('button', { name: 'New note', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Research')
@@ -116,9 +122,6 @@ test('notes, independent panels, user images, backups and browser restart/update
     .fill('uniquely searchable')
   await expect(page.getByRole('option', { name: /Research/ })).toBeVisible()
   await page.keyboard.press('Escape')
-  const calendarToggle = page.getByRole('button', { name: 'Calendar', exact: true })
-  if ((await calendarToggle.getAttribute('aria-pressed')) === 'true') await calendarToggle.click()
-  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
   await expect(
     page.getByRole('complementary', { name: 'Calendar' }),
@@ -129,9 +132,9 @@ test('notes, independent panels, user images, backups and browser restart/update
   )
   await menuAction('Show panels')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
-  await calendarToggle.click()
-  await expect(calendarToggle).toHaveAttribute('aria-pressed', 'true')
-  await menuAction('Edit tiles'); await page.getByRole('button', { name: '+ Tile' }).click()
+  await menuAction('Show panel · Calendar')
+  await expect(page.getByRole('complementary', { name: 'Calendar' })).toBeVisible()
+  await page.getByRole('button', { name: '+ Tile' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Offline image')
   await page.getByLabel('URL', { exact: true }).fill('https://example.org/')
   const upload = join(root, 'temporary-upload.png')
@@ -189,7 +192,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('status')).toContainText('Imported')
+  await expect(page.locator('section[role="status"]')).toContainText('Imported')
   await page.getByRole('button',{name:'Close import summary'}).click()
   await expect(
     page.getByRole('button', { name: 'Offline image', exact: true }),
@@ -201,7 +204,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   await menuAction('Import & backup')
   await page.getByLabel('Backup or nightTab file').setInputFiles(path)
   await page.getByRole('button',{name:'Restore and replace workspace'}).click()
-  await expect(page.getByRole('status')).toContainText('Imported')
+  await expect(page.locator('section[role="status"]')).toContainText('Imported')
   await page.getByRole('button',{name:'Close import summary'}).click()
   await expect(page.getByRole('button',{name:'Offline image',exact:true})).toBeVisible()
   await expect(page.getByRole('complementary',{name:'Notes'})).toContainText('Research')
@@ -255,6 +258,10 @@ test('clean profile startup reaches visible tile and local search',async()=>{
 })
 
 test('real Chrome bookmark tree with permission granted in the isolated test package', async () => {
+  const setup = page.getByRole('button', { name: 'Skip setup' })
+  if (await setup.isVisible().catch(() => false)) await setup.click()
+  await page.evaluate(async () => { const { deck } = await chrome.storage.local.get('deck'); (deck as any).profiles.find((p: any) => p.id === (deck as any).active).panels.find((p: any) => p.id === 'bookmarks').visible = true; await chrome.storage.local.set({ deck }) })
+  await page.reload()
   const worker = context
     .serviceWorkers()
     .find((w) => w.url().startsWith(origin))!
@@ -269,8 +276,6 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
     })
     return folder.id
   })
-  const bookmarkToggle = page.getByRole('button', { name: 'Chrome bookmarks', exact: true })
-  if (await bookmarkToggle.getAttribute('aria-pressed') !== 'true') await bookmarkToggle.click()
   const bookmarks = page.getByRole('complementary', { name: 'Bookmarks' })
   await bookmarks
     .getByPlaceholder('Search bookmarks')
@@ -428,7 +433,13 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
     .locator('.workspace > .tile-wrap')
     .getByRole('button', { name: 'GitHub', exact: true })
   await expect(standalone.locator('.cover')).toHaveClass(/label-hidden/)
-  await page.getByRole('button', { name: 'Cancel editing' }).click()
+  const editSwitch = page.getByRole('switch', { name: 'Edit workspace' })
+  await editSwitch.click()
+  await expect(page.getByRole('button', { name: 'Save edits' })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue editing' }).click()
+  await expect(editSwitch).toHaveAttribute('aria-checked', 'true')
+  await editSwitch.click()
+  await page.getByRole('button', { name: 'Discard edits' }).click()
   await expect(newGroup).toHaveCount(0)
   await openSettings()
   await page.getByRole('button', { name: 'General', exact: true }).click()
@@ -936,17 +947,17 @@ test('profile sizing and panel visibility persist independently across reloads',
   await page.getByLabel('Tile size').selectOption('small')
   await page.getByLabel('Columns').selectOption('fixed')
   await page.getByLabel('Number of columns').selectOption('4')
-  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await page.getByRole('button', { name: 'Panels', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Calendar below bookmarks' })).toBeChecked()
   await page.getByLabel('Calendar view').selectOption('week')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeFocused()
-  await expect.poll(async()=>page.evaluate(async()=>{const deck=(await chrome.storage.local.get('deck')).deck as any;return [deck.profiles.find((p:any)=>p.id==='work').tileSizing.size,deck.profiles.find((p:any)=>p.id==='work').tileSizing.columns]})).toEqual(['small','auto'])
+  await expect.poll(async()=>page.evaluate(async()=>{const deck=(await chrome.storage.local.get('deck')).deck as any;return [deck.profiles.find((p:any)=>p.id==='work').tileSizing.size,deck.profiles.find((p:any)=>p.id==='work').tileSizing.columns]})).toEqual(['large','auto'])
   await openSettings()
   await page.getByLabel('Tile size').selectOption('small')
   await page.getByLabel('Columns').selectOption('fixed')
   await page.getByLabel('Number of columns').selectOption('4')
-  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await page.getByRole('button', { name: 'Panels', exact: true }).click()
   await page.getByLabel('Calendar view').selectOption('week')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(async()=>page.evaluate(async()=>{const deck=(await chrome.storage.local.get('deck')).deck as any;const p=deck.profiles.find((p:any)=>p.id==='work');return [deck.active,p.tileSizing.size,p.tileSizing.columns,p.calendarMode]})).toEqual(['work','small',4,'week'])
@@ -954,7 +965,7 @@ test('profile sizing and panel visibility persist independently across reloads',
   await expect.poll(()=>page.evaluate(async()=>((await chrome.storage.local.get('deck')).deck as any).active)).toBe('personal')
   await openSettings()
   await page.getByLabel('Tile size').selectOption('large')
-  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await page.getByRole('button', { name: 'Panels', exact: true }).click()
   const showPanelArea = page.getByRole('checkbox', { name: 'Show right panel area' })
   await showPanelArea.uncheck()
   await expect(showPanelArea).not.toBeChecked()
@@ -982,11 +993,11 @@ test('settings open directly, close by keyboard, and remember English or Russian
   const settingsGear = page.getByRole('button', { name: 'Settings', exact: true })
   await settingsGear.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Layout', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tiles & grid', exact: true })).toBeVisible()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Themes', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(settingsGear).toBeFocused()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
