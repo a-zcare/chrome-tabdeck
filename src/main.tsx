@@ -403,7 +403,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     ({
       work: t('Work', 'Работа'),
       study: t('Study', 'Учёба'),
-      personal: t('Personal', 'Личное'),
+      personal: t('Home', 'Дом'),
     })[p.name] ?? p.name
   const [bg, ink, accent] =
     profile.theme.mode === 'custom'
@@ -491,7 +491,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
     )
   }
   const renderPanels = (sideName: Profile['panels'][number]['side']) => {
-    if (profile.tilesOnly || focus) return null
+    if (profile.tilesOnly || focus || !profile.showPanels) return null
     const entries = profile.panels.filter(
       (p) => p.visible && p.side === sideName,
     )
@@ -618,7 +618,8 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           <img src="icon.png" alt="" />
           <strong>Top Deck</strong>
         </div>
-        {!calendarPage && <div className="compact-clock" aria-label={datePart({dateStyle:'full'})}>{pref.clock.time && <time dateTime={now.toISOString()}>{datePart({hour:'2-digit',minute:'2-digit',hour12:!pref.hour24})}</time>}<span>{[pref.clock.weekday ? datePart({weekday:'short'}) : '',pref.clock.date ? datePart({day:'numeric'}) : '',pref.clock.month ? datePart({month:'short'}) : ''].filter(Boolean).join(' ')}</span></div>}
+        {!calendarPage && profile.showClock && <div className="compact-clock" aria-label={datePart({dateStyle:'full'})}>{pref.clock.time && <time dateTime={now.toISOString()}>{datePart({hour:'2-digit',minute:'2-digit',hour12:!pref.hour24})}</time>}<span>{[pref.clock.weekday ? datePart({weekday:'short'}) : '',pref.clock.date ? datePart({day:'numeric'}) : '',pref.clock.month ? datePart({month:'short'}) : ''].filter(Boolean).join(' ')}</span></div>}
+        {!calendarPage && profile.showProfileSwitcher && <select className="profile-switcher" aria-label={t('Profile','Профиль')} value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((entry)=><option key={entry.id} value={entry.id}>{profileName(entry)}</option>)}</select>}
         {!calendarPage && <Search className="top-search"
               deck={working} profile={profile} setProfile={switchProfile} data={data} day={day}
               bookmarks={links} bookmarksAvailable={bookmarks.allowed}

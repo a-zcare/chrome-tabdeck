@@ -6,6 +6,7 @@ import {
   imageKey,
   id,
   newTile,
+  migrateLegacyQuickLinks,
   pos,
   safeURL,
   templateSchema,
@@ -98,9 +99,9 @@ export async function parseBackup(bytes: Uint8Array) {
   for (const path of paths)
     if (integrity[path] !== (await digest(files[path])))
       throw new Error('Backup integrity check failed.')
-  const value = archiveSchema.parse(
-    JSON.parse(strFromU8(files['tabdeck.json'])),
-  )
+  const raw = JSON.parse(strFromU8(files['tabdeck.json'])) as Record<string, unknown>
+  const migrated = migrateLegacyQuickLinks(raw.deck)
+  const value = archiveSchema.parse({ ...raw, deck: migrated.value })
   const images = new Map<string, Blob>()
   const changes = new Map<string, string>()
   const makeBlob = (bytes: Uint8Array, type: string) =>

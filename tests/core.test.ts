@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { birthdayDate, localDay, midnight, viewRange } from '../src/dates'
-import { deckSchema, defaults, makeTemplate } from '../src/model'
+import { deckSchema, defaults, makeTemplate, migrateLegacyQuickLinks } from '../src/model'
 import { backup, parseBackup, parseNight } from '../src/transfer'
 import {
   blankGoogle,
@@ -61,6 +61,27 @@ test('profile layout migration keeps chosen layouts and tile data', () => {
   assert.equal(restored.profiles[0].calendarMode, 'today')
   assert.equal(restored.profiles[0].calendarUnderBookmarks, true)
   assert.equal(defaults().profiles[0].layout, 'compact')
+  assert.equal(restored.profiles[0].tileSizing.size, 'small')
+  assert.equal(restored.profiles[0].showGroups, true)
+})
+
+test('legacy Quick Links migrate into profile favorites without URL duplicates', () => {
+  const previous = structuredClone(defaults()) as any
+  const profile = previous.profiles[0]
+  const existing = profile.tiles[0]
+  profile.quickLinks = [
+    { title: 'Same link', url: existing.url },
+    { name: 'New favorite', href: 'https://example.org/' },
+  ]
+  profile.panels.push({ id: 'quickLinks', items: [{ title: 'Panel link', url: 'https://panel.example/' }] })
+  const migrated = migrateLegacyQuickLinks(previous)
+  const restored = deckSchema.parse(migrated.value)
+  assert.equal(migrated.migrated, 2)
+  assert.equal(restored.profiles[0].panels.length, 3)
+  assert.equal(restored.profiles[0].tiles.filter((tile) => tile.url === existing.url).length, 1)
+  assert.equal(restored.profiles[0].tiles.find((tile) => tile.url === 'https://example.org/')?.favorite, true)
+  assert.equal(restored.profiles[0].tiles.find((tile) => tile.url === 'https://panel.example/')?.favorite, true)
+  assert.equal('quickLinks' in (restored.profiles[0] as any), false)
 })
 
 test('nightTab shape, order, local images and unsupported URLs', () => {

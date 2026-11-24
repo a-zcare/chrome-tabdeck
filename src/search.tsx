@@ -174,7 +174,7 @@ export function Search({
           )
             results.push({
               label: tile.title,
-              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Personal", "Личное") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
+              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Home", "Дом") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
               url: tile.url || undefined,
               run: () => {
                 if (owner.id !== profile.id) setProfile(owner.id);

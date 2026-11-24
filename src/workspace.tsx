@@ -43,6 +43,26 @@ export function Workspace({
   const [bulk,setBulk]=useState({group:'',tag:'',fill:'#24344d',border:'#a4f0ce'})
   const [preview,setPreview]=useState(false)
   const layout = compact ? profile.compact : profile.layout
+  const baseSize = profile.tileSizing.size === 'small'
+    ? { width: 72, height: 82, gap: profile.tileSizing.gap }
+    : profile.tileSizing.size === 'medium'
+      ? { width: 96, height: 108, gap: profile.tileSizing.gap }
+      : profile.tileSizing.size === 'large'
+        ? { width: 136, height: 148, gap: profile.tileSizing.gap }
+        : { width: profile.tileSizing.width, height: profile.tileSizing.height, gap: profile.tileSizing.gap }
+  const columns = compact || profile.tileSizing.columns === 'auto'
+    ? 'repeat(auto-fill, minmax(var(--td-tile-width), 1fr))'
+    : `repeat(${profile.tileSizing.columns}, minmax(0, 1fr))`
+  const sizingStyle = (override?: Profile['tiles'][number]['sizing']): CSSProperties => {
+    const size = override?.size ?? profile.tileSizing.size
+    const dimensions = size === 'small' ? { width: 72, height: 82 } : size === 'medium' ? { width: 96, height: 108 } : size === 'large' ? { width: 136, height: 148 } : { width: override?.width ?? profile.tileSizing.width, height: override?.height ?? profile.tileSizing.height }
+    return {
+      '--td-tile-width': dimensions.width + 'px',
+      '--td-tile-height': dimensions.height + 'px',
+      '--td-tile-gap': (override?.gap ?? baseSize.gap) + 'px',
+      gridTemplateColumns: layout === 'list' ? 'minmax(0,1fr)' : layout === 'free' ? 'repeat(12,minmax(0,1fr))' : columns,
+    } as CSSProperties
+  }
   const visible = (tile: Tile) => !focus || tile.favorite
   const tileGroups = useMemo(() => {
     const groups = new Map<string | undefined, Tile[]>()
@@ -176,8 +196,8 @@ export function Workspace({
       draggable={edit}
       style={
         layout === 'free' && !group
-          ? styleFor(tile.pos)
-          : ({ '--width': tile.pos.w, '--height': tile.pos.h } as CSSProperties)
+          ? { ...styleFor(tile.pos), ...sizingStyle(tile.sizing) }
+          : ({ '--width': tile.pos.w, '--height': tile.pos.h, ...sizingStyle(tile.sizing ?? group?.sizing) } as CSSProperties)
       }
       onDragStart={(e) => lift(e, { type: 'tile', id: tile.id })}
       onDragEnd={() => setDrag(undefined)}
@@ -217,28 +237,30 @@ export function Workspace({
     const members = tileGroups.get(g.id) ?? []
     const tiles = focus ? members.filter(visible) : members
     if (focus && !tiles.length) return null
-    return <section className="group" key={g.id} style={{...colors(g.style), ...(layout === 'free' ? styleFor(g.pos) : {})}} onDragOver={dragover} onDrop={(e) => drop(e, g.id, g.id, 'group')} onDragEnd={() => setDrag(undefined)}>
+    if (!profile.showGroups) return null
+    return <section className="group" key={g.id} style={{...colors(g.style), ...sizingStyle(g.sizing), ...(layout === 'free' ? styleFor(g.pos) : {})}} onDragOver={dragover} onDrop={(e) => drop(e, g.id, g.id, 'group')} onDragEnd={() => setDrag(undefined)}>
       <header className="panel-head"><h2 draggable={edit} onDragStart={(e) => lift(e, { type: 'group', id: g.id })}>{g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}</h2>
         <div className="button-row">{members.some((tile) => tile.url) && <button onClick={() => openSet(g)}>{t('Open tab set', 'Открыть набор вкладок')}</button>}{g.note && <button onClick={() => note(g.note!)}>{t('Note', 'Заметка')}</button>}
           <button aria-expanded={!g.collapsed} aria-label={g.collapsed ? t('Expand group', 'Развернуть группу') : t('Collapse group', 'Свернуть группу')} onClick={() => update((p) => {const entry = p.groups.find((v) => v.id === g.id);if (entry) entry.collapsed = !entry.collapsed})}>{g.collapsed ? '›' : '⌄'}</button>
           {edit && <button onClick={() => editGroup(g)}>{t('Edit', 'Изменить')}</button>}</div></header>
-      {edit && position(g, 'group')}{(!g.collapsed || focus) && <div className="group-items">{tiles.map((tile) => tileView(tile, g))}</div>}
+      {edit && position(g, 'group')}{(!g.collapsed || focus) && <div className="group-items" style={sizingStyle(g.sizing)}>{tiles.map((tile) => tileView(tile, g))}</div>}
     </section>
   }
   const compactEntries = layout === 'compact' ? [
     ...profile.tiles.filter((tile) => !tile.group).map((item) => ({kind:'tile' as const, item})),
-    ...profile.groups.map((item) => ({kind:'group' as const, item})),
+    ...(profile.showGroups ? profile.groups : []).map((item) => ({kind:'group' as const, item})),
   ].sort((a,b) => a.item.pos.y - b.item.pos.y) : []
   return (
     <div
       className={`workspace ${layout} ${edit ? 'editing' : ''}`}
+      style={sizingStyle()}
       onDragOver={dragover}
       onDrop={(e) => drop(e)}
     >
       {edit && <div className="bulk-toolbar" style={{gridColumn:'1 / -1'}}><button aria-pressed={selectMode} onClick={()=>{setSelectMode((v)=>!v);setSelected(new Set());setPreview(false)}}>{selectMode?t('Done selecting','Завершить выбор'):t('Select tiles','Выбрать плитки')}</button>{selectMode&&<><strong>{t('Selected','Выбрано')}: {selected.size}</strong><label>{t('Group','Группа')}<select value={bulk.group} onChange={(e)=>setBulk({...bulk,group:e.target.value})}><option value="">{t('No group','Без группы')}</option>{profile.groups.map((g)=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{t('Add tag','Добавить тег')}<input value={bulk.tag} onChange={(e)=>setBulk({...bulk,tag:e.target.value})}/></label><label>{t('Background','Фон')}<input aria-label="Bulk background" type="text" inputMode="text" maxLength={7} pattern="#[0-9a-fA-F]{6}" value={bulk.fill} onChange={(e)=>setBulk({...bulk,fill:e.target.value})}/></label><label>{t('Border','Рамка')}<input aria-label="Bulk border" type="color" value={bulk.border} onChange={(e)=>setBulk({...bulk,border:e.target.value})}/></label><button disabled={!selected.size} onClick={()=>setPreview((v)=>!v)}>{preview?t('Cancel preview','Отменить просмотр'):t('Preview','Предпросмотр')}</button>{preview&&<button className="primary" onClick={()=>{bulkApply([...selected],bulk);setPreview(false);setSelected(new Set());setSelectMode(false)}}>{t('Apply to','Применить к')} {selected.size}</button>}</>}</div>}
       {layout === 'compact' ? compactEntries.map(({kind,item}) => kind === 'tile' ? (visible(item as Tile) ? tileView(item as Tile) : null) : groupView(item as Group)) : <>
       {(tileGroups.get(undefined) ?? []).filter(visible).map((t) => tileView(t))}
-      {profile.groups.map((g) => {
+      {(profile.showGroups ? profile.groups : []).map((g) => {
         const members = tileGroups.get(g.id) ?? []
         const tiles = focus ? members.filter(visible) : members
         if (focus && !tiles.length) return null
@@ -248,6 +270,7 @@ export function Workspace({
             key={g.id}
             style={{
               ...colors(g.style),
+              ...sizingStyle(g.sizing),
               ...(layout === 'free' ? styleFor(g.pos) : {}),
             }}
             onDragOver={dragover}

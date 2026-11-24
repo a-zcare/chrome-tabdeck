@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { panels, sources, type Deck, type Profile } from './model'
 import { Check, Modal, Options, useText } from './ui'
 import { CalendarSettings } from './calendar-ui'
@@ -185,6 +185,17 @@ export function Settings({
       )}
       {tab === 'panels' && (
         <section className="stack">
+          <article className="card stack">
+            <h2>{t('Tile size and columns', 'Размер плиток и колонки')}</h2>
+            <Options label={t('Tile size','Размер плиток')} value={profile.tileSizing.size} items={['small','medium','large','custom']} set={(size)=>updateProfile((p)=>{p.tileSizing.size=size})}/>
+            {profile.tileSizing.size==='custom'&&<div className="form-grid">{(['width','height'] as const).map((key)=><label key={key}>{key==='width'?t('Tile width','Ширина плитки'):t('Tile height','Высота плитки')}<input type="number" min="48" max="280" value={profile.tileSizing[key]} onChange={(e)=>{const value=Math.max(48,Math.min(280,+e.target.value||48));updateProfile((p)=>{p.tileSizing[key]=value})}}/></label>)}<label>{t('Tile spacing','Отступы плиток')}<input type="number" min="0" max="32" value={profile.tileSizing.gap} onChange={(e)=>{const value=Math.max(0,Math.min(32,+e.target.value||0));updateProfile((p)=>{p.tileSizing.gap=value})}}/></label></div>}
+            <label>{t('Columns','Колонки')}<select aria-label={t('Columns','Колонки')} value={profile.tileSizing.columns} onChange={(e)=>{const value=e.target.value;updateProfile((p)=>{p.tileSizing.columns=value==='auto'?'auto':Math.max(1,Math.min(12,+value))})}}><option value="auto">{t('Auto','Авто')}</option>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
+            <div className="tile-sizing-preview" aria-label={t('Live tile preview','Предпросмотр плиток')} style={{'--td-tile-width':(profile.tileSizing.size==='custom'?profile.tileSizing.width:profile.tileSizing.size==='small'?72:profile.tileSizing.size==='medium'?96:136)+'px','--td-tile-height':(profile.tileSizing.size==='custom'?profile.tileSizing.height:profile.tileSizing.size==='small'?82:profile.tileSizing.size==='medium'?108:148)+'px','--td-tile-gap':profile.tileSizing.gap+'px'} as CSSProperties}><span/><span/><span/></div>
+            <Check label={t('Show groups','Показывать группы')} value={profile.showGroups} set={(v)=>updateProfile((p)=>{p.showGroups=v})}/>
+            <Check label={t('Show clock and date','Показывать часы и дату')} value={profile.showClock} set={(v)=>updateProfile((p)=>{p.showClock=v})}/>
+            <Check label={t('Show right panels','Показывать правую панель')} value={profile.showPanels} set={(v)=>updateProfile((p)=>{p.showPanels=v})}/>
+            <Check label={t('Show profile switcher','Показывать быстрый выбор профиля')} value={profile.showProfileSwitcher} set={(v)=>updateProfile((p)=>{p.showProfileSwitcher=v})}/>
+          </article>
           <Check label={t('Calendar below Chrome bookmarks','Календарь под закладками')} value={profile.calendarUnderBookmarks} set={(v)=>updateProfile((p)=>{p.calendarUnderBookmarks=v})}/>
           {profile.panels.map((p, i) => (
             <article key={p.id} className="card form-grid">
@@ -399,7 +410,7 @@ export function Settings({
         <p>{t('Import opens from the Transfer button. Preview rows and duplicate decisions before applying. Backups include local pictures; restore from Settings → Backup.','Импорт откройте кнопкой переноса. До применения проверьте предпросмотр и правила дубликатов. Резервная копия включает локальные картинки; восстановление доступно в Настройки → Резервная копия.')}</p>
       </section>}
       {tab === 'transfer' && <section className="stack"><h2>{t('Import & backup','Импорт и копии')}</h2><p>{t('Preview an import or create and restore a full local archive.','Просмотрите импорт или создайте и восстановите полный локальный архив.')}</p><button className="primary" onClick={transfer}>{t('Open import & backup','Открыть импорт и копии')}</button></section>}
-      {tab === 'about' && <section className="stack"><h2>Top Deck</h2><p>{t('Compact personal workspace for Chrome new tabs. Local-first, no account required.','Компактное рабочее пространство для новых вкладок Chrome. Локальная работа без обязательной регистрации.')}</p><dl><dt>{t('Extension version','Версия расширения')}</dt><dd>1.0.0</dd><dt>Manifest</dt><dd>V3</dd><dt>{t('Default time zone','Часовой пояс по умолчанию')}</dt><dd>Europe/Riga</dd></dl></section>}
+      {tab === 'about' && <section className="stack"><h2>Top Deck</h2><p>{t('Compact personal workspace for Chrome new tabs. Local-first, no account required.','Компактное рабочее пространство для новых вкладок Chrome. Локальная работа без обязательной регистрации.')}</p><dl><dt>Manifest</dt><dd>V3</dd><dt>{t('Default time zone','Часовой пояс по умолчанию')}</dt><dd>Europe/Riga</dd></dl></section>}
       </div></div>
     </Modal>
   )
