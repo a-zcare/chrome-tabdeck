@@ -747,3 +747,17 @@ form footer {
   min-height: 0;
   align-self: center;
 }
+.image-edit > * {
+  min-width: 0;
+}
+.image-edit input[type='file'] {
+  width: 100%;
+}
+@media (max-width: 440px) {
+  .image-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .image-edit .cover {
+    width: 116px;
+  }
+}

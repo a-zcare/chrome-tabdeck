@@ -6,7 +6,10 @@ chrome.runtime.onInstalled.addListener(() => {
     const { deck } = await chrome.storage.local.get('deck')
     if (deck === undefined) await chrome.storage.local.set({ deck: defaults() })
   })
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })
+})
+chrome.action.onClicked.addListener((tab) => {
+  void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {})
 })
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || message !== 'active-page') return
