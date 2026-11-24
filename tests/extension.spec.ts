@@ -70,7 +70,7 @@ test.afterEach(async () => {
 })
 async function menuAction(name: string) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('menuitem', { name, exact: true }).click()
+  await page.getByRole('group', { name: 'Workspace actions' }).getByRole('button', { name, exact: true }).click()
 }
 async function openSettings() { await menuAction('Customize tab') }
 

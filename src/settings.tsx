@@ -43,7 +43,7 @@ export function Settings({
   const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles','bookmarks'])
   useEffect(() => { if (globalThis.chrome?.storage?.local) void globalThis.chrome.storage.local.get('omniboxSources').then((value) => { if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources) }) }, [])
   return (
-    <Modal title={t('Settings', 'Настройки')} close={close} className="settings-modal">
+    <Modal title={t('Settings', 'Настройки')} close={close} className="settings-modal settings-drawer">
       <div className="settings-body"><nav className="settings-nav">
         {[
           ['appearance', t('Appearance', 'Оформление')],
@@ -79,6 +79,9 @@ export function Settings({
           <div className="theme-swatches" role="group" aria-label={t('Theme previews','Предпросмотр тем')}>
             {(['graphite','neon','midnight','paper','light','dark','system'] as const).map((mode)=><button type="button" key={mode} aria-pressed={profile.theme.mode===mode} onClick={()=>updateProfile((p)=>{p.theme.mode=mode})} title={mode}><span style={{background:themeColors[mode==='system'?'graphite':mode][0]}}/><span style={{background:themeColors[mode==='system'?'graphite':mode][2]}}/><small>{mode}</small></button>)}
           </div>
+          <details className="settings-details">
+            <summary>{t('Custom colors and surface', 'Свои цвета и оформление')}</summary>
+            <div className="form-grid">
           <Options
             label={t('Theme', 'Тема')}
             value={profile.theme.mode}
@@ -161,6 +164,14 @@ export function Settings({
               })
             }
           />
+            </div>
+          </details>
+        </section>
+      )}
+      {tab === 'panels' && (
+        <section className="stack">
+          <article className="card stack">
+            <h2>{t('Tile size and columns', 'Размер плиток и колонки')}</h2>
           <Options
             label={t('Wide layout', 'Широкая раскладка')}
             value={profile.layout}
@@ -181,12 +192,6 @@ export function Settings({
               })
             }
           />
-        </section>
-      )}
-      {tab === 'panels' && (
-        <section className="stack">
-          <article className="card stack">
-            <h2>{t('Tile size and columns', 'Размер плиток и колонки')}</h2>
             <Options label={t('Tile size','Размер плиток')} value={profile.tileSizing.size} items={['small','medium','large','custom']} set={(size)=>updateProfile((p)=>{p.tileSizing.size=size})}/>
             {profile.tileSizing.size==='custom'&&<div className="form-grid">{(['width','height'] as const).map((key)=><label key={key}>{key==='width'?t('Tile width','Ширина плитки'):t('Tile height','Высота плитки')}<input type="number" min="48" max="280" value={profile.tileSizing[key]} onChange={(e)=>{const value=Math.max(48,Math.min(280,+e.target.value||48));updateProfile((p)=>{p.tileSizing[key]=value})}}/></label>)}<label>{t('Tile spacing','Отступы плиток')}<input type="number" min="0" max="32" value={profile.tileSizing.gap} onChange={(e)=>{const value=Math.max(0,Math.min(32,+e.target.value||0));updateProfile((p)=>{p.tileSizing.gap=value})}}/></label></div>}
             <label>{t('Columns','Колонки')}<select aria-label={t('Columns','Колонки')} value={profile.tileSizing.columns} onChange={(e)=>{const value=e.target.value;updateProfile((p)=>{p.tileSizing.columns=value==='auto'?'auto':Math.max(1,Math.min(12,+value))})}}><option value="auto">{t('Auto','Авто')}</option>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>

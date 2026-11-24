@@ -942,3 +942,50 @@ form footer {
   padding: var(--theme-padding, 14px);
   opacity: var(--theme-opacity, 1);
 }
+
+
+/* Compact workspace and side-by-side settings preview. */
+.topbar {
+  min-height: 40px;
+  gap: 8px;
+  padding-bottom: 6px;
+  flex-wrap: nowrap;
+}
+.topbar .top-search { max-width: 340px; min-width: 0; margin-inline: auto; }
+.topbar .search-box { min-height: 30px; }
+.top-actions { flex-wrap: nowrap; }
+.compact .group { background: transparent; border-color: transparent; padding: 4px 0 12px; }
+.compact .group + .group { border-top-color: var(--line); border-radius: 0; padding-top: 10px; }
+.compact .tile { padding: 4px; }
+.compact .tile .picture { height: calc(var(--td-tile-height, 92px) * .74); }
+.quick-menu { max-height: min(70vh, 440px); overflow-y: auto; }
+.quick-menu > button { border-color: transparent; text-align: start; }
+.settings-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(590px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 14px 0 0 14px;
+}
+.settings-drawer::backdrop { background: rgb(0 0 0 / 18%); backdrop-filter: none; }
+.settings-drawer .settings-body { display: flex; flex-direction: column; gap: 14px; }
+.settings-drawer .settings-nav {
+  flex: none;
+  flex-direction: row;
+  overflow-x: auto;
+  padding: 0 0 8px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-drawer .settings-nav button { flex: none; white-space: nowrap; }
+.settings-drawer .settings-content { flex: 1; }
+.settings-details { grid-column: 1 / -1; }
+.settings-details > summary { cursor: pointer; padding: 8px 0; }
+.settings-details > .form-grid { margin-top: 10px; }
+@media (max-width: 719px) {
+  .topbar .top-search:not(:focus-within) { width: 36px; }
+  .settings-drawer { border-radius: 0; }
+}
