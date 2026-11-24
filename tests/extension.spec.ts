@@ -652,6 +652,7 @@ test('previous release preserves stored legacy tile and visual styling on upgrad
     expect(version).toBe('1.2.0')
   }
   await launch()
+  await page.waitForFunction(async()=>Boolean((await chrome.storage.local.get('deck')).deck))
   await page.evaluate(async()=>{
     const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;const profile=deck.profiles.find((p:any)=>p.id==='work');const study=deck.profiles.find((p:any)=>p.id==='study');const groupId='upgrade-group';const imageId=crypto.randomUUID()
     profile.groups.push({id:groupId,name:'Upgrade Group',collapsed:false,style:structuredClone(profile.tiles[0].style),pos:{x:0,y:0,w:12,h:2}})
