@@ -788,6 +788,7 @@ test('unified import handles nested HTML, manual CSV mapping, repeated imports a
 })
 
 test('large workspace keeps off-screen artwork and the catalog unloaded', async () => {
+  await expect(page.getByRole('heading', { name: 'Get started with TabDeck' })).toBeVisible()
   const worker = context
     .serviceWorkers()
     .find((w) => w.url().startsWith(origin))!
