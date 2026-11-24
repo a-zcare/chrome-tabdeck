@@ -238,3 +238,43 @@ test('holiday providers combine countries, recurring ICS and observed days', () 
     ['#888888', '#abcdef'],
   )
 })
+
+test('catalog aliases and appearance copying preserve tile identity', async () => {
+  const { searchCatalog } = await import('../src/catalog-search')
+  const { suggestLogo } = await import('../src/logo-suggestion')
+  const { applyVisual, tileAppearance } = await import('../src/appearance')
+  for (const query of ['GitHub', 'github.com', 'гитхаб'])
+    assert.ok(searchCatalog(query).some((entry) => entry.id === 'brand-github'))
+  assert.equal(searchCatalog('bluetooth').length, 1)
+  assert.equal(
+    suggestLogo('https://mail.google.com/mail/u/0/')?.id,
+    'brand-gmail',
+  )
+  assert.equal(
+    suggestLogo('https://docs.google.com/spreadsheets/d/example')?.id,
+    'brand-googlesheets',
+  )
+  assert.equal(suggestLogo('https://github.com.example.test'), undefined)
+  const [first, second] = defaults().profiles[0].tiles
+  const source = { ...first, appearance: tileAppearance(first) }
+  source.appearance.symbol = {
+    visible: true,
+    kind: 'logo',
+    asset: 'brand-github',
+  }
+  const target = {
+    ...second,
+    tags: ['keep'],
+    appearance: tileAppearance(second),
+  }
+  target.appearance.symbol = { visible: true, kind: 'letter', text: 'T' }
+  const copy = applyVisual(target, source, false)
+  assert.equal(copy.url, target.url)
+  assert.equal(copy.title, target.title)
+  assert.deepEqual(copy.tags, ['keep'])
+  assert.equal(copy.appearance?.symbol.text, 'T')
+  assert.equal(
+    applyVisual(target, source, true).appearance?.symbol.asset,
+    'brand-github',
+  )
+})

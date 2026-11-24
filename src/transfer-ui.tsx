@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { backup, download, inspectFile, type Transfer } from './transfer'
-import { makeTemplate, type Deck, type Profile } from './model'
+import {
+  makeTemplate,
+  emptyLibrary,
+  id,
+  type Deck,
+  type Profile,
+} from './model'
 import { mutateDeck, recover, saveImages } from './storage'
 import { Modal, Check, useText } from './ui'
 export function TransferUI({
@@ -48,6 +54,22 @@ export function TransferUI({
         } else {
           const { theme, layout, compact, panels } = pending
           Object.assign(active, { theme, layout, compact, panels })
+          if (pending.tilePresets?.length) {
+            const library = (data.visualLibrary ??= emptyLibrary())
+            const offset = library.presets.length
+            library.presets.push(
+              ...pending.tilePresets
+                .slice(0, 50 - offset)
+                .map((visual, index) => ({
+                  id: id(),
+                  name:
+                    t('Imported style', 'Импортированный стиль') +
+                    ' ' +
+                    (offset + index + 1),
+                  visual,
+                })),
+            )
+          }
         }
         return data
       }, true)
@@ -90,7 +112,11 @@ export function TransferUI({
             onClick={() =>
               download(
                 'tabdeck-template.json',
-                JSON.stringify(makeTemplate(profile), null, 2),
+                JSON.stringify(
+                  makeTemplate(profile, deck.visualLibrary?.presets),
+                  null,
+                  2,
+                ),
                 'application/json',
               )
             }
@@ -177,6 +203,11 @@ export function TransferUI({
         )}
         {pending?.kind === 'tabdeck-template' && (
           <>
+            {!!pending.tilePresets?.length && (
+              <p>
+                {t('Tile styles', 'Стили плиток')}: {pending.tilePresets.length}
+              </p>
+            )}
             <p>
               {pending.theme.mode} · {pending.layout} · {pending.compact}
             </p>

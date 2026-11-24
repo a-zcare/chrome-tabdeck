@@ -67,6 +67,66 @@ const group = z.object({
   note: z.string().optional(),
   pos: position,
 })
+export const artworkRef = z.union([
+  z.object({ gallery: z.string().refine((name) => gallery.includes(name)) }),
+  z.object({ local: imageKey }),
+])
+export type ArtworkRef = z.infer<typeof artworkRef>
+export const catalogID = z.string().regex(/^(brand|icon)-[a-z0-9-]{1,80}$/)
+const layerPosition = {
+  scale: z.number().min(20).max(200).optional(),
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
+}
+const appearance = z.object({
+  background: z.object({
+    visible: z.boolean(),
+    kind: z.enum(['color', 'gradient', 'image']),
+    color: color.optional(),
+    second: color.optional(),
+    image: artworkRef.optional(),
+    ...layerPosition,
+  }),
+  symbol: z.object({
+    visible: z.boolean(),
+    kind: z.enum(['logo', 'icon', 'letter', 'emoji', 'image']),
+    asset: catalogID.optional(),
+    text: z.string().max(32).optional(),
+    image: artworkRef.optional(),
+    color: color.optional(),
+    ...layerPosition,
+  }),
+  label: z.object({ visible: z.boolean(), backing: color.optional() }),
+  badge: z.object({ visible: z.boolean(), text: z.string().max(24) }),
+})
+export type Appearance = z.infer<typeof appearance>
+export const presetStyle = z.object({
+  style,
+  appearance: appearance.optional(),
+  image: artworkRef.optional(),
+})
+export type PresetStyle = z.infer<typeof presetStyle>
+const visualLibrary = z.object({
+  images: z.array(z.object({ id: imageKey, name: z.string().max(180) })),
+  favorite: z.array(z.string().max(100)),
+  recent: z.array(z.string().max(100)).max(40),
+  presets: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().min(1).max(60),
+        visual: presetStyle,
+      }),
+    )
+    .max(50),
+})
+export type VisualLibrary = z.infer<typeof visualLibrary>
+export const emptyLibrary = (): VisualLibrary => ({
+  images: [],
+  favorite: [],
+  recent: [],
+  presets: [],
+})
 const tile = z
   .object({
     id: z.string(),
@@ -77,14 +137,8 @@ const tile = z
     tags: z.array(z.string()),
     favorite: z.boolean(),
     later: z.boolean(),
-    image: z
-      .union([
-        z.object({
-          gallery: z.string().refine((name) => gallery.includes(name)),
-        }),
-        z.object({ local: imageKey }),
-      ])
-      .optional(),
+    image: artworkRef.optional(),
+    appearance: appearance.optional(),
     style,
     pos: position,
     opened: z.number().optional(),
@@ -165,6 +219,7 @@ export const deckSchema = z
       view: z.enum(['day', 'week', 'month']),
       calendarTab: z.boolean(),
     }),
+    visualLibrary: visualLibrary.optional(),
     notes: z.array(note),
     birthdays: z.array(birthday),
     folders: z.array(z.string()),
@@ -242,8 +297,23 @@ export const templateSchema = z.object({
   layout,
   compact: profile.shape.compact,
   panels: profile.shape.panels,
+  tilePresets: z
+    .array(
+      presetStyle.refine((value) =>
+        [
+          value.image,
+          value.appearance?.background.image,
+          value.appearance?.symbol.image,
+        ].every((ref) => !ref || 'gallery' in ref),
+      ),
+    )
+    .max(50)
+    .optional(),
 })
-export const makeTemplate = ({ theme, layout, compact, panels }: Profile) =>
+export const makeTemplate = (
+  { theme, layout, compact, panels }: Profile,
+  presets: VisualLibrary['presets'] = [],
+) =>
   templateSchema.parse({
     version: 1,
     kind: 'tabdeck-template',
@@ -251,6 +321,26 @@ export const makeTemplate = ({ theme, layout, compact, panels }: Profile) =>
     layout,
     compact,
     panels,
+    tilePresets: presets.length
+      ? presets.map(({ visual }) => {
+          const clean = structuredClone(visual)
+          if (clean.image && 'local' in clean.image) delete clean.image
+          if (clean.appearance) {
+            for (const layer of [
+              clean.appearance.background,
+              clean.appearance.symbol,
+            ]) {
+              if (layer.image && 'local' in layer.image) {
+                delete layer.image
+                if (layer.kind === 'image') layer.visible = false
+              }
+            }
+            delete clean.appearance.symbol.text
+            clean.appearance.badge = { text: '', visible: false }
+          }
+          return clean
+        })
+      : undefined,
   })
 export function defaults(): Deck {
   const profiles: Profile[] = ['work', 'study', 'personal'].map((name, i) => ({

@@ -181,7 +181,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   await writeFile(
     manifestPath,
-    JSON.stringify({ ...manifest, version: '1.0.1' }),
+    JSON.stringify({ ...manifest, version: '1.1.1' }),
   )
   await launch()
   await context.setOffline(true)
@@ -379,4 +379,235 @@ test('editor cancellation, group movement and localized keyboard commands', asyn
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Заметка' })).toBeVisible()
+})
+
+test('appearance catalog loads on demand, supports layers and keeps artwork offline', async () => {
+  const cdp = await context.newCDPSession(page)
+  const scripts = new Set<string>()
+  const requests = new Set<string>()
+  cdp.on('Debugger.scriptParsed', (event) => scripts.add(event.url))
+  cdp.on('Network.requestWillBeSent', (event) =>
+    requests.add(event.request.url),
+  )
+  await cdp.send('Debugger.enable')
+  await cdp.send('Network.enable')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible()
+  expect(
+    [...scripts, ...requests].some((name) =>
+      /appearance-editor|\/catalog\//.test(name),
+    ),
+  ).toBe(false)
+  await page.getByRole('button', { name: 'Customize' }).click()
+  await page
+    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Tile appearance' })
+  const search = dialog.getByLabel('Search artwork')
+  await expect(search).toBeVisible()
+  expect(await dialog.locator('.catalog-choice').count()).toBeLessThanOrEqual(
+    18,
+  )
+  const timings: number[] = []
+  for (const query of ['GitHub', 'github.com', 'гитхаб']) {
+    const start = performance.now()
+    await search.fill(query)
+    await expect(
+      dialog.getByRole('button', { name: 'GitHub', exact: true }),
+    ).toBeVisible()
+    timings.push(performance.now() - start)
+  }
+  console.log(
+    'Appearance search input-to-result (ms): ' +
+      timings.map((n) => n.toFixed(1)).join(', '),
+  )
+  expect(Math.max(...timings)).toBeLessThan(2000)
+  expect(
+    [...scripts].filter((name) => /appearance-editor.*\.js/.test(name)),
+  ).toHaveLength(1)
+  await dialog.getByRole('button', { name: 'Letter', exact: true }).click()
+  await dialog.getByLabel('Letter, initials or emoji').fill('Я')
+  await dialog.locator('summary').filter({ hasText: 'Advanced' }).click()
+  await dialog.getByLabel('Show label').uncheck()
+  await expect(dialog.locator('.appearance-preview .layer-symbol')).toHaveText(
+    'Я',
+  )
+  await expect(dialog.locator('.appearance-preview .tile-label')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(
+    page
+      .getByRole('button', { name: 'GitHub', exact: true })
+      .locator('.picture img'),
+  ).toHaveAttribute('src', 'gallery/github.webp')
+
+  await page
+    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
+    .click()
+  await dialog.getByRole('button', { name: 'My pictures', exact: true }).click()
+  await dialog.getByLabel('Place picture on').selectOption('background')
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2e8452"/></svg>',
+  )
+  const upload = dialog.getByLabel('Upload or drop an image')
+  await upload.setInputFiles({
+    name: 'unsafe.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+    ),
+  })
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await upload.setInputFiles({
+    name: 'private-test-artwork.svg',
+    mimeType: 'image/svg+xml',
+    buffer: svg,
+  })
+  await expect(
+    dialog.locator('.appearance-preview .layer-back img'),
+  ).toHaveAttribute('src', /^blob:/)
+  await expect(dialog.locator('.appearance-preview .layer-symbol')).toHaveCount(
+    0,
+  )
+  await dialog
+    .getByRole('button', { name: 'Suggested: GitHub', exact: true })
+    .click()
+  await dialog.locator('summary').filter({ hasText: 'Advanced' }).click()
+  await dialog.getByLabel('Corner badge', { exact: true }).fill('Work')
+  await dialog.getByLabel('Preset name').fill('Personal preset title')
+  await dialog.getByRole('button', { name: 'Save preset' }).click()
+  await expect(
+    dialog.locator('.appearance-preview .layer-symbol img'),
+  ).toHaveAttribute('src', 'catalog/brand-github.svg')
+  if (process.env.TABDECK_APPEARANCE_SCREENSHOT) {
+    await dialog.locator('summary').filter({ hasText: 'Advanced' }).click()
+    await dialog.getByRole('button', { name: 'Brands', exact: true }).click()
+    await page.screenshot({
+      path: 'docs/tile-appearance.png',
+      animations: 'disabled',
+    })
+  }
+  await dialog.getByRole('button', { name: 'Apply to group' }).click()
+  await expect(
+    dialog.getByRole('heading', { name: 'Group preview' }),
+  ).toBeVisible()
+  await dialog.getByRole('button', { name: 'Confirm group changes' }).click()
+  await expect(
+    page
+      .getByRole('button', { name: 'Gmail', exact: true })
+      .locator('.layer-badge'),
+  ).toHaveText('Work')
+  await expect(
+    page
+      .getByRole('button', { name: 'Gmail', exact: true })
+      .locator('img[src="catalog/brand-github.svg"]'),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo group appearance' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Gmail', exact: true }).locator('img'),
+  ).toHaveAttribute('src', 'gallery/gmail.webp')
+  await page
+    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
+    .click()
+  await dialog
+    .getByRole('button', { name: 'Suggested: GitHub', exact: true })
+    .click()
+  await dialog.getByRole('button', { name: 'My pictures', exact: true }).click()
+  await dialog.getByLabel('Place picture on').selectOption('background')
+  await dialog
+    .getByRole('button', { name: 'private-test-artwork.svg', exact: true })
+    .click()
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible()
+  const worker = context
+    .serviceWorkers()
+    .find((w) => w.url().startsWith(origin))!
+  const saved = await worker.evaluate(async () => {
+    const { deck } = (await chrome.storage.local.get('deck')) as {
+      deck: { profiles: { tiles: { title: string; url: string }[] }[] }
+    }
+    return deck.profiles[0].tiles.find((tile) => tile.title === 'GitHub')
+  })
+  expect(saved?.url).toBe('https://github.com')
+  await page.getByRole('button', { name: 'Import & backup' }).click()
+  const backupDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download backup ZIP' }).click()
+  const path = join(root, 'layered.zip')
+  await (await backupDownload).saveAs(path)
+  const templateDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export appearance template' }).click()
+  const templatePath = join(root, 'appearance-template.json')
+  await (await templateDownload).saveAs(templatePath)
+  const template = await readFile(templatePath, 'utf8')
+  for (const personal of [
+    'private-test',
+    'Personal preset title',
+    '"local"',
+    '"Work"',
+    'https://github.com',
+  ])
+    expect(template).not.toContain(personal)
+  expect(template).toContain('tilePresets')
+  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await page
+    .getByRole('button', { name: 'Restore and replace workspace' })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await context.close()
+  await launch()
+  await context.setOffline(true)
+  const tile = page.getByRole('button', { name: 'GitHub', exact: true })
+  await expect(tile.locator('.layer-back img')).toHaveAttribute('src', /^blob:/)
+  await expect
+    .poll(() =>
+      tile
+        .locator('.layer-symbol img')
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0)
+  await page.setViewportSize({ width: 390, height: 790 })
+  await page.getByRole('button', { name: 'Customize' }).click()
+  await page
+    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
+    .click()
+  const narrow = page.getByRole('dialog', { name: 'Tile appearance' })
+  const narrowSearch = narrow.getByLabel('Search artwork')
+  await expect(narrowSearch).toBeVisible()
+  expect(
+    await narrow.evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
+  ).toBe(true)
+  await narrowSearch.focus()
+  await page.keyboard.press('Escape')
+  await expect(narrow).toHaveCount(0)
+})
+
+test('previous release preserves stored legacy tile and visual styling on upgrade', async () => {
+  const previous = process.env.TABDECK_PREVIOUS_DIST
+  test.skip(!previous, 'Requires the baseline release build')
+  await context.close()
+  await rm(join(root, 'profile'), { recursive: true, force: true })
+  const installed = join(root, 'extension')
+  await rm(installed, { recursive: true, force: true })
+  await cp(previous!, installed, { recursive: true })
+  await launch()
+  await page.getByRole('button', { name: 'Customize' }).click()
+  await page.getByRole('button', { name: 'GitHub', exact: true }).click()
+  await page.getByLabel('Label position').selectOption('hidden')
+  await page.getByLabel('Shape', { exact: true }).selectOption('circle')
+  await page.getByRole('button', { name: 'Save tile' }).click()
+  await page.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible()
+  const oldID = origin
+  await context.close()
+  await rm(installed, { recursive: true, force: true })
+  await cp(resolve('dist'), installed, { recursive: true })
+  await launch()
+  expect(origin).toBe(oldID)
+  const tile = page.getByRole('button', { name: 'GitHub', exact: true })
+  await expect(tile.locator('.cover')).toHaveClass(/shape-circle label-hidden/)
+  await expect(tile.locator('img')).toHaveAttribute(
+    'src',
+    'gallery/github.webp',
+  )
+  await expect(tile.locator('.layered')).toHaveCount(0)
 })

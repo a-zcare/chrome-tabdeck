@@ -1,3 +1,4 @@
+import { localImageRefs } from './appearance'
 import { z } from 'zod'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import {
@@ -22,13 +23,15 @@ const archiveSchema = z.object({
   images: z.record(imageKey, z.string()),
 })
 function imageRefs(deck: Deck) {
-  return new Set(
-    deck.profiles.flatMap((p) =>
-      p.tiles.flatMap((item) =>
-        item.image && 'local' in item.image ? [item.image.local] : [],
-      ),
+  return new Set([
+    ...deck.profiles.flatMap((p) =>
+      p.tiles.flatMap((tile) => localImageRefs(tile).map((ref) => ref.local)),
     ),
-  )
+    ...(deck.visualLibrary?.images.map((image) => image.id) ?? []),
+    ...(deck.visualLibrary?.presets.flatMap((preset) =>
+      localImageRefs(preset.visual).map((ref) => ref.local),
+    ) ?? []),
+  ])
 }
 async function digest(bytes: Uint8Array) {
   const hash = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))
@@ -111,11 +114,23 @@ export async function parseBackup(bytes: Uint8Array) {
     changes.set(key, target)
     images.set(target, blob)
   }
-  for (const p of value.deck.profiles)
-    for (const tile of p.tiles) {
-      if (tile.image && 'local' in tile.image)
-        tile.image.local = changes.get(tile.image.local)!
-    }
+  const library = value.deck.visualLibrary
+  const replace = (key: string) => changes.get(key)!
+  for (const tile of value.deck.profiles.flatMap((profile) => profile.tiles)) {
+    for (const ref of localImageRefs(tile)) ref.local = replace(ref.local)
+  }
+  if (library) {
+    for (const preset of library.presets)
+      for (const ref of localImageRefs(preset.visual))
+        ref.local = replace(ref.local)
+    for (const image of library.images) image.id = replace(image.id)
+    const remap = (key: string) =>
+      key.startsWith('local:') && changes.has(key.slice(6))
+        ? 'local:' + replace(key.slice(6))
+        : key
+    library.favorite = library.favorite.map(remap)
+    library.recent = library.recent.map(remap)
+  }
   value.deck.preferences.sync = false
   return { deck: value.deck, images }
 }

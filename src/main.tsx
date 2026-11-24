@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   defaults,
+  emptyLibrary,
+  type VisualLibrary,
   id,
   newTile,
   panels,
@@ -14,6 +23,7 @@ import {
   type Note,
   type Panel,
 } from './model'
+import { localImageRefs, visualOf } from './appearance'
 import { readDeck, watchDeck, mutateDeck, extension } from './storage'
 import { readCalendar, calendarEntries, type Entry } from './calendar'
 import { birthdayDate, difference, localDay, plus } from './dates'
@@ -37,11 +47,12 @@ const upsert = <T extends { id: string }>(items: T[], value: T) => {
   if (index < 0) items.push(value)
   else items[index] = value
 }
+const AppearanceEditor = lazy(() => import('./appearance-editor'))
 type Dialog =
   | { kind: 'settings' | 'transfer' | 'profiles' }
   | { kind: 'calendar'; date?: string; forceDay?: boolean }
   | { kind: 'event'; entry: Entry }
-  | { kind: 'tile'; tile: Tile }
+  | { kind: 'tile' | 'appearance'; tile: Tile }
   | { kind: 'group'; group: Group }
   | { kind: 'note'; note: Note }
 function App() {
@@ -83,6 +94,10 @@ function App() {
 }
 function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   const t = useText()
+  const [undoAppearance, setUndoAppearance] = useState<{
+    profileId: string
+    tiles: Tile[]
+  }>()
   const [draft, setDraft] = useState<{ base: Deck; data: Deck }>()
   const [dialog, setDialog] = useState<Dialog>()
   const [activeOverlay, setOverlay] = useState<Panel>()
@@ -152,9 +167,12 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   if (!data) return <main className="loading">TabDeck</main>
   const update = (change: (d: Deck) => void, checkpoint = false) => {
     if (draft) {
-      const data = structuredClone(draft.data)
-      change(data)
-      setDraft({ ...draft, data })
+      setDraft((current) => {
+        if (!current) return current
+        const data = structuredClone(current.data)
+        change(data)
+        return { ...current, data }
+      })
     } else
       void mutateDeck((d) => {
         change(d)
@@ -163,6 +181,48 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
   }
   const updateProfile = (change: (p: Profile) => void) =>
     update((d) => change(profileOf(d)))
+  const library = { ...(deck.visualLibrary ?? emptyLibrary()) }
+  const pictures = new Map(
+    library.images.map((picture) => [picture.id, picture]),
+  )
+  for (const tile of working.profiles.flatMap((profile) => profile.tiles))
+    for (const ref of localImageRefs(tile)) {
+      if (!pictures.has(ref.local))
+        pictures.set(ref.local, { id: ref.local, name: tile.title })
+    }
+  library.images = [...pictures.values()]
+  const updateLibrary = (change: (library: VisualLibrary) => void) => {
+    void mutateDeck((data) => {
+      change((data.visualLibrary ??= emptyLibrary()))
+      return data
+    }).catch(fail)
+  }
+  const applyAppearance = (
+    tiles: Tile[],
+    record = true,
+    profileId = profile.id,
+  ) => {
+    if (record && tiles.length > 1)
+      setUndoAppearance({
+        profileId,
+        tiles: profile.tiles
+          .filter((t) => tiles.some((changed) => changed.id === t.id))
+          .map((t) => ({ ...t, ...visualOf(t) })),
+      })
+    update((d) => {
+      const active = d.profiles.find((p) => p.id === profileId)
+      if (!active) return
+      for (const changed of tiles) {
+        const target = active.tiles.find((tile) => tile.id === changed.id)
+        if (target)
+          Object.assign(target, {
+            style: changed.style,
+            appearance: changed.appearance,
+            image: changed.image,
+          })
+      }
+    }, tiles.length > 1)
+  }
   const newNote = (title = '') =>
     setDialog({ kind: 'note', note: { id: id(), title, body: '', tags: [] } })
   const openNote = (id: string) => {
@@ -510,7 +570,7 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
               <button
                 onClick={() =>
                   draft
-                    ? setDraft(undefined)
+                    ? (setUndoAppearance(undefined), setDraft(undefined))
                     : setDraft({ base: deck, data: structuredClone(deck) })
                 }
               >
@@ -518,6 +578,20 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   ? t('Cancel editing', 'Отменить правки')
                   : t('Customize', 'Настроить')}
               </button>
+              {draft && undoAppearance?.profileId === profile.id && (
+                <button
+                  onClick={() => {
+                    applyAppearance(
+                      undoAppearance.tiles,
+                      false,
+                      undoAppearance.profileId,
+                    )
+                    setUndoAppearance(undefined)
+                  }}
+                >
+                  {t('Undo group appearance', 'Отменить оформление группы')}
+                </button>
+              )}
               {draft && (
                 <>
                   <button
@@ -539,10 +613,26 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                   <button
                     className="primary"
                     onClick={() =>
-                      void mutateDeck(() => draft.data, true, draft.base)
+                      void mutateDeck(
+                        (current) => ({
+                          ...draft.data,
+                          visualLibrary: current.visualLibrary,
+                        }),
+                        true,
+                        (current) =>
+                          JSON.stringify({
+                            ...current,
+                            visualLibrary: undefined,
+                          }) ===
+                          JSON.stringify({
+                            ...draft.base,
+                            visualLibrary: undefined,
+                          }),
+                      )
                         .then((d) => {
                           setDeck(d)
                           setDraft(undefined)
+                          setUndoAppearance(undefined)
                         })
                         .catch(fail)
                     }
@@ -581,6 +671,9 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
                 editGroup={(group) => setDialog({ kind: 'group', group })}
                 note={openNote}
                 editTile={(tile) => setDialog({ kind: 'tile', tile })}
+                editAppearance={(tile) =>
+                  setDialog({ kind: 'appearance', tile })
+                }
               />
               {focus && (
                 <section className="panel">
@@ -691,6 +784,31 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           </div>
         </Modal>
       )}
+      {dialog?.kind === 'appearance' && (
+        <Suspense
+          fallback={
+            <Modal
+              title={t('Tile appearance', 'Оформление плитки')}
+              close={close}
+            >
+              {t('Loading…', 'Загрузка…')}
+            </Modal>
+          }
+        >
+          <AppearanceEditor
+            key={dialog.tile.id}
+            tile={dialog.tile}
+            peers={profile.tiles}
+            library={library}
+            close={close}
+            updateLibrary={updateLibrary}
+            save={(visual, targets) => {
+              applyAppearance([{ ...dialog.tile, ...visual }, ...targets])
+              close()
+            }}
+          />
+        </Suspense>
+      )}
       {dialog?.kind === 'tile' && (
         <TileEditor
           key={dialog.tile.id}
@@ -699,6 +817,8 @@ function Shell({ deck, setDeck }: { deck: Deck; setDeck: (d: Deck) => void }) {
           close={close}
           bookmarks={links}
           profiles={working.profiles}
+          library={library}
+          updateLibrary={updateLibrary}
           save={(tile, profileId) => {
             update((d) => {
               const target = d.profiles.find((p) => p.id === profileId)

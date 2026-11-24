@@ -16,6 +16,7 @@ type Props = {
   editGroup: (group: Group) => void
   note: (id: string) => void
   editTile: (tile: Tile) => void
+  editAppearance: (tile: Tile) => void
 }
 export function Workspace({
   profile,
@@ -27,6 +28,7 @@ export function Workspace({
   editGroup,
   note,
   editTile,
+  editAppearance,
 }: Props) {
   const t = useText()
   const [drag, setDrag] = useState<Drag>()
@@ -168,13 +170,24 @@ export function Workspace({
         onClick={() => (edit ? editTile(tile) : open(tile))}
       >
         <Cover tile={groupStyle(group, tile)} />
-        {tile.favorite && (
+        {tile.favorite && !tile.appearance?.badge.visible && (
           <span className="favorite" aria-hidden="true">
             ★
           </span>
         )}
       </button>
-      {edit && position(tile, 'tile')}
+      {edit && (
+        <>
+          <button
+            className="tile-appearance-action"
+            aria-label={t('Appearance', 'Оформление') + ' · ' + tile.title}
+            onClick={() => editAppearance(tile)}
+          >
+            {t('Appearance', 'Оформление')}
+          </button>
+          {position(tile, 'tile')}
+        </>
+      )}
     </div>
   )
   return (

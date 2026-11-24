@@ -1,0 +1,1979 @@
+[
+  {
+    "id": "brand-google",
+    "name": "Google",
+    "category": "Google & work",
+    "domains": [
+      "google.com"
+    ],
+    "aliases": [
+      "гугл"
+    ],
+    "source": "https://partnermarketinghub.withgoogle.com",
+    "license": null,
+    "guidelines": "https://about.google/brand-resource-center/brand-elements/"
+  },
+  {
+    "id": "brand-googlechrome",
+    "name": "Chrome",
+    "category": "Google & work",
+    "domains": [],
+    "aliases": [
+      "хром"
+    ],
+    "source": "https://www.google.com/chrome",
+    "license": null,
+    "guidelines": "https://partnermarketinghub.withgoogle.com/brands/chrome"
+  },
+  {
+    "id": "brand-gmail",
+    "name": "Gmail",
+    "category": "Google & work",
+    "domains": [
+      "mail.google.com"
+    ],
+    "aliases": [
+      "гмейл"
+    ],
+    "source": "https://fonts.gstatic.com/s/i/productlogos/gmail_2020q4/v8/192px.svg",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlecalendar",
+    "name": "Calendar",
+    "category": "Google & work",
+    "domains": [
+      "calendar.google.com"
+    ],
+    "aliases": [
+      "календарь гугл"
+    ],
+    "source": "https://fonts.gstatic.com/s/i/productlogos/calendar_2020q4/v8/192px.svg",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googledrive",
+    "name": "Drive",
+    "category": "Google & work",
+    "domains": [
+      "drive.google.com"
+    ],
+    "aliases": [
+      "гугл диск"
+    ],
+    "source": "https://developers.google.com/drive/web/branding",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googledocs",
+    "name": "Docs",
+    "category": "Google & work",
+    "domains": [
+      "docs.google.com"
+    ],
+    "aliases": [
+      "гугл документы"
+    ],
+    "source": "https://www.google.com/docs/about",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlesheets",
+    "name": "Sheets",
+    "category": "Google & work",
+    "domains": [],
+    "aliases": [
+      "гугл таблицы"
+    ],
+    "source": "https://sheets.google.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googleslides",
+    "name": "Slides",
+    "category": "Google & work",
+    "domains": [],
+    "aliases": [
+      "гугл презентации"
+    ],
+    "source": "https://slides.google.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlemeet",
+    "name": "Meet",
+    "category": "Google & work",
+    "domains": [
+      "meet.google.com"
+    ],
+    "aliases": [],
+    "source": "https://about.google/brand-resource-center/logos-list/",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlemaps",
+    "name": "Maps",
+    "category": "Google & work",
+    "domains": [
+      "maps.google.com"
+    ],
+    "aliases": [],
+    "source": "https://commons.wikimedia.org/wiki/File:Google_Maps_icon.svg",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlephotos",
+    "name": "Photos",
+    "category": "Google & work",
+    "domains": [
+      "photos.google.com"
+    ],
+    "aliases": [],
+    "source": "https://partnermarketinghub.withgoogle.com/brands/google-photos/visual-identity/visual-identity/icon/",
+    "license": null,
+    "guidelines": "https://partnermarketinghub.withgoogle.com/brands/google-photos/visual-identity/visual-identity/icon/"
+  },
+  {
+    "id": "brand-googletranslate",
+    "name": "Translate",
+    "category": "Google & work",
+    "domains": [
+      "translate.google.com"
+    ],
+    "aliases": [],
+    "source": "https://commons.wikimedia.org/wiki/File:Google_Translate_logo.svg",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-microsoft",
+    "name": "Microsoft",
+    "category": "Google & work",
+    "domains": [
+      "microsoft.com"
+    ],
+    "aliases": [],
+    "source": "https://fontawesome.com/icons/microsoft?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-windows",
+    "name": "Windows",
+    "category": "Google & work",
+    "domains": [],
+    "aliases": [],
+    "source": "https://fontawesome.com/icons/windows?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-notion",
+    "name": "Notion",
+    "category": "Google & work",
+    "domains": [
+      "notion.so",
+      "notion.com"
+    ],
+    "aliases": [
+      "ноушн"
+    ],
+    "source": "https://www.notion.so",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-slack",
+    "name": "Slack",
+    "category": "Google & work",
+    "domains": [
+      "slack.com"
+    ],
+    "aliases": [
+      "слак"
+    ],
+    "source": "https://fontawesome.com/icons/slack?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-zoom",
+    "name": "Zoom",
+    "category": "Google & work",
+    "domains": [
+      "zoom.us"
+    ],
+    "aliases": [
+      "зум"
+    ],
+    "source": "https://brand.zoom.us/media-library/",
+    "license": null,
+    "guidelines": "https://brand.zoom.us/usage-legal/"
+  },
+  {
+    "id": "brand-trello",
+    "name": "Trello",
+    "category": "Google & work",
+    "domains": [
+      "trello.com"
+    ],
+    "aliases": [],
+    "source": "https://atlassian.design/resources/logo-library",
+    "license": null,
+    "guidelines": "https://atlassian.design/foundations/logos"
+  },
+  {
+    "id": "brand-jira",
+    "name": "Jira",
+    "category": "Google & work",
+    "domains": [
+      "jira.com"
+    ],
+    "aliases": [],
+    "source": "https://atlassian.design/resources/logo-library",
+    "license": null,
+    "guidelines": "https://atlassian.design/foundations/logos/"
+  },
+  {
+    "id": "brand-confluence",
+    "name": "Confluence",
+    "category": "Google & work",
+    "domains": [
+      "confluence.atlassian.com"
+    ],
+    "aliases": [],
+    "source": "https://www.atlassian.com/company/news/press-kit",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-blogger",
+    "name": "Blogger",
+    "category": "Google & work",
+    "domains": [
+      "blogger.com",
+      "blogspot.com"
+    ],
+    "aliases": [],
+    "source": "https://www.blogger.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-blogger-b",
+    "name": "Blogger B",
+    "category": "Google & work",
+    "domains": [],
+    "aliases": [],
+    "source": "https://fontawesome.com/icons/blogger-b?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-claude",
+    "name": "Claude",
+    "category": "AI & development",
+    "domains": [
+      "claude.ai"
+    ],
+    "aliases": [
+      "клод"
+    ],
+    "source": "https://claude.ai",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-googlegemini",
+    "name": "Gemini",
+    "category": "AI & development",
+    "domains": [
+      "gemini.google.com"
+    ],
+    "aliases": [
+      "джемини"
+    ],
+    "source": "https://gemini.google.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-github",
+    "name": "GitHub",
+    "category": "AI & development",
+    "domains": [
+      "github.com"
+    ],
+    "aliases": [
+      "гитхаб",
+      "гитхуб"
+    ],
+    "source": "https://github.com/logos",
+    "license": null,
+    "guidelines": "https://github.com/logos"
+  },
+  {
+    "id": "brand-githubcopilot",
+    "name": "GitHub Copilot",
+    "category": "AI & development",
+    "domains": [
+      "copilot.github.com"
+    ],
+    "aliases": [
+      "копайлот"
+    ],
+    "source": "https://primer.style/foundations/icons/copilot-24",
+    "license": {
+      "type": "MIT",
+      "url": "https://spdx.org/licenses/MIT"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-gitlab",
+    "name": "GitLab",
+    "category": "AI & development",
+    "domains": [
+      "gitlab.com"
+    ],
+    "aliases": [
+      "гитлаб"
+    ],
+    "source": "https://about.gitlab.com/press/press-kit/",
+    "license": null,
+    "guidelines": "https://about.gitlab.com/handbook/marketing/corporate-marketing/brand-activation/trademark-guidelines/"
+  },
+  {
+    "id": "brand-bitbucket",
+    "name": "Bitbucket",
+    "category": "AI & development",
+    "domains": [
+      "bitbucket.org"
+    ],
+    "aliases": [],
+    "source": "https://atlassian.design/resources/logo-library",
+    "license": null,
+    "guidelines": "https://atlassian.design/foundations/logos"
+  },
+  {
+    "id": "brand-replit",
+    "name": "Replit",
+    "category": "AI & development",
+    "domains": [
+      "replit.com"
+    ],
+    "aliases": [],
+    "source": "https://repl.it",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-cursor",
+    "name": "Cursor",
+    "category": "AI & development",
+    "domains": [
+      "cursor.com"
+    ],
+    "aliases": [],
+    "source": "https://cursor.com/brand",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-ollama",
+    "name": "Ollama",
+    "category": "AI & development",
+    "domains": [
+      "ollama.com"
+    ],
+    "aliases": [],
+    "source": "https://github.com/ollama/ollama/issues/2152#issuecomment-1905286922",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-huggingface",
+    "name": "Hugging Face",
+    "category": "AI & development",
+    "domains": [
+      "huggingface.co"
+    ],
+    "aliases": [],
+    "source": "https://huggingface.co/brand",
+    "license": null,
+    "guidelines": "https://huggingface.co/brand"
+  },
+  {
+    "id": "brand-n8n",
+    "name": "n8n",
+    "category": "AI & development",
+    "domains": [
+      "n8n.io"
+    ],
+    "aliases": [],
+    "source": "https://guidelines.n8n.design/logo",
+    "license": null,
+    "guidelines": "https://guidelines.n8n.design"
+  },
+  {
+    "id": "brand-stackoverflow",
+    "name": "Stack Overflow",
+    "category": "AI & development",
+    "domains": [
+      "stackoverflow.com"
+    ],
+    "aliases": [],
+    "source": "https://stackoverflow.design/brand/logo/",
+    "license": null,
+    "guidelines": "https://stackoverflow.com/legal/trademark-guidance"
+  },
+  {
+    "id": "brand-codepen",
+    "name": "CodePen",
+    "category": "AI & development",
+    "domains": [
+      "codepen.io"
+    ],
+    "aliases": [],
+    "source": "https://fontawesome.com/icons/codepen?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-postman",
+    "name": "Postman",
+    "category": "AI & development",
+    "domains": [
+      "postman.com"
+    ],
+    "aliases": [],
+    "source": "https://www.getpostman.com/resources/media-assets/",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-figma",
+    "name": "Figma",
+    "category": "AI & development",
+    "domains": [
+      "figma.com"
+    ],
+    "aliases": [
+      "фигма"
+    ],
+    "source": "https://www.figma.com/using-the-figma-brand/",
+    "license": null,
+    "guidelines": "https://www.figma.com/using-the-figma-brand/"
+  },
+  {
+    "id": "brand-googlecloud",
+    "name": "Google Cloud",
+    "category": "Infrastructure",
+    "domains": [
+      "cloud.google.com"
+    ],
+    "aliases": [],
+    "source": "https://cloud.google.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-amazonwebservices",
+    "name": "AWS",
+    "category": "Infrastructure",
+    "domains": [
+      "aws.amazon.com"
+    ],
+    "aliases": [],
+    "source": "https://fontawesome.com/icons/aws?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-hetzner",
+    "name": "Hetzner",
+    "category": "Infrastructure",
+    "domains": [
+      "hetzner.com"
+    ],
+    "aliases": [],
+    "source": "https://www.hetzner.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-digitalocean",
+    "name": "DigitalOcean",
+    "category": "Infrastructure",
+    "domains": [
+      "digitalocean.com"
+    ],
+    "aliases": [],
+    "source": "https://www.digitalocean.com/press/",
+    "license": null,
+    "guidelines": "https://www.digitalocean.com/press/"
+  },
+  {
+    "id": "brand-cloudflare",
+    "name": "Cloudflare",
+    "category": "Infrastructure",
+    "domains": [
+      "cloudflare.com"
+    ],
+    "aliases": [],
+    "source": "https://www.cloudflare.com/logo/",
+    "license": null,
+    "guidelines": "https://www.cloudflare.com/trademark/"
+  },
+  {
+    "id": "brand-docker",
+    "name": "Docker",
+    "category": "Infrastructure",
+    "domains": [
+      "docker.com"
+    ],
+    "aliases": [
+      "докер"
+    ],
+    "source": "https://www.docker.com/company/newsroom/media-resources",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-kubernetes",
+    "name": "Kubernetes",
+    "category": "Infrastructure",
+    "domains": [
+      "kubernetes.io"
+    ],
+    "aliases": [],
+    "source": "https://github.com/kubernetes/kubernetes/tree/cac53883f4714452f3084a22e4be20d042a9df33/logo",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-terraform",
+    "name": "Terraform",
+    "category": "Infrastructure",
+    "domains": [
+      "terraform.io"
+    ],
+    "aliases": [],
+    "source": "https://www.hashicorp.com/brand",
+    "license": null,
+    "guidelines": "https://www.hashicorp.com/brand"
+  },
+  {
+    "id": "brand-opentofu",
+    "name": "OpenTofu",
+    "category": "Infrastructure",
+    "domains": [
+      "opentofu.org"
+    ],
+    "aliases": [],
+    "source": "https://github.com/opentofu/brand-artifacts/blob/0d4d0d6050ca0ff06471400bc3249a64c145f659/symbol-only/transparent/SVG/on-light-mono.svg",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-ansible",
+    "name": "Ansible",
+    "category": "Infrastructure",
+    "domains": [
+      "ansible.com"
+    ],
+    "aliases": [],
+    "source": "https://www.ansible.com/logos",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-linux",
+    "name": "Linux",
+    "category": "Infrastructure",
+    "domains": [
+      "linux.org"
+    ],
+    "aliases": [
+      "линукс"
+    ],
+    "source": "https://www.linuxfoundation.org/the-linux-mark/",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-ubuntu",
+    "name": "Ubuntu",
+    "category": "Infrastructure",
+    "domains": [
+      "ubuntu.com"
+    ],
+    "aliases": [],
+    "source": "https://design.ubuntu.com/resources",
+    "license": null,
+    "guidelines": "https://design.ubuntu.com/brand"
+  },
+  {
+    "id": "brand-redhat",
+    "name": "Red Hat",
+    "category": "Infrastructure",
+    "domains": [
+      "redhat.com"
+    ],
+    "aliases": [],
+    "source": "https://www.redhat.com/en/about/brand/new-brand/details",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-proxmox",
+    "name": "Proxmox",
+    "category": "Infrastructure",
+    "domains": [
+      "proxmox.com"
+    ],
+    "aliases": [],
+    "source": "https://www.proxmox.com/en/news/media-kit",
+    "license": null,
+    "guidelines": "https://www.proxmox.com/en/news/media-kit"
+  },
+  {
+    "id": "brand-vmware",
+    "name": "VMware",
+    "category": "Infrastructure",
+    "domains": [
+      "vmware.com"
+    ],
+    "aliases": [],
+    "source": "https://myvmware.workspaceair.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-grafana",
+    "name": "Grafana",
+    "category": "Infrastructure",
+    "domains": [
+      "grafana.com"
+    ],
+    "aliases": [],
+    "source": "https://grafana.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-prometheus",
+    "name": "Prometheus",
+    "category": "Infrastructure",
+    "domains": [
+      "prometheus.io"
+    ],
+    "aliases": [],
+    "source": "https://prometheus.io",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-postgresql",
+    "name": "PostgreSQL",
+    "category": "Infrastructure",
+    "domains": [
+      "postgresql.org"
+    ],
+    "aliases": [],
+    "source": "https://wiki.postgresql.org/wiki/Logo",
+    "license": null,
+    "guidelines": "https://www.postgresql.org/about/policies/trademarks/"
+  },
+  {
+    "id": "brand-redis",
+    "name": "Redis",
+    "category": "Infrastructure",
+    "domains": [
+      "redis.io"
+    ],
+    "aliases": [],
+    "source": "https://redis.io/brand-guidelines",
+    "license": null,
+    "guidelines": "https://redis.io/brand-guidelines"
+  },
+  {
+    "id": "brand-coursera",
+    "name": "Coursera",
+    "category": "Learning & careers",
+    "domains": [
+      "coursera.org"
+    ],
+    "aliases": [],
+    "source": "https://about.coursera.org/press",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-udemy",
+    "name": "Udemy",
+    "category": "Learning & careers",
+    "domains": [
+      "udemy.com"
+    ],
+    "aliases": [],
+    "source": "https://udemy.com",
+    "license": null,
+    "guidelines": "https://support.udemy.com/hc/en-us/articles/8926753692567-Trademark-Usage-Guidelines"
+  },
+  {
+    "id": "brand-edx",
+    "name": "edX",
+    "category": "Learning & careers",
+    "domains": [
+      "edx.org"
+    ],
+    "aliases": [],
+    "source": "https://www.edx.org",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-roadmapdotsh",
+    "name": "roadmap.sh",
+    "category": "Learning & careers",
+    "domains": [
+      "roadmap.sh"
+    ],
+    "aliases": [],
+    "source": "https://roadmap.sh",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-linkedin",
+    "name": "LinkedIn",
+    "category": "Learning & careers",
+    "domains": [
+      "linkedin.com"
+    ],
+    "aliases": [
+      "линкедин"
+    ],
+    "source": "https://fontawesome.com/icons/linkedin?f=brands&s=solid",
+    "license": {
+      "type": "CC-BY-4.0",
+      "url": "https://fontawesome.com/license/free"
+    },
+    "guidelines": null
+  },
+  {
+    "id": "brand-youtube",
+    "name": "YouTube",
+    "category": "Social & media",
+    "domains": [
+      "youtube.com"
+    ],
+    "aliases": [
+      "ютуб"
+    ],
+    "source": "https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors",
+    "license": null,
+    "guidelines": "https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors"
+  },
+  {
+    "id": "brand-youtubemusic",
+    "name": "YouTube Music",
+    "category": "Social & media",
+    "domains": [
+      "music.youtube.com"
+    ],
+    "aliases": [],
+    "source": "https://partnermarketinghub.withgoogle.com/#/brands",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-spotify",
+    "name": "Spotify",
+    "category": "Social & media",
+    "domains": [
+      "spotify.com"
+    ],
+    "aliases": [
+      "спотифай"
+    ],
+    "source": "https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo",
+    "license": null,
+    "guidelines": "https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo"
+  },
+  {
+    "id": "brand-twitch",
+    "name": "Twitch",
+    "category": "Social & media",
+    "domains": [
+      "twitch.tv"
+    ],
+    "aliases": [],
+    "source": "https://brand.twitch.tv",
+    "license": null,
+    "guidelines": "https://brand.twitch.tv"
+  },
+  {
+    "id": "brand-discord",
+    "name": "Discord",
+    "category": "Social & media",
+    "domains": [
+      "discord.com"
+    ],
+    "aliases": [
+      "дискорд"
+    ],
+    "source": "https://discord.com/branding",
+    "license": null,
+    "guidelines": "https://discord.com/branding"
+  },
+  {
+    "id": "brand-telegram",
+    "name": "Telegram",
+    "category": "Social & media",
+    "domains": [
+      "telegram.org",
+      "t.me"
+    ],
+    "aliases": [
+      "телеграм"
+    ],
+    "source": "https://telegram.org/tour/screenshots",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-whatsapp",
+    "name": "WhatsApp",
+    "category": "Social & media",
+    "domains": [
+      "whatsapp.com"
+    ],
+    "aliases": [
+      "ватсап"
+    ],
+    "source": "https://about.meta.com/brand/resources/whatsapp/whatsapp-brand",
+    "license": null,
+    "guidelines": "https://about.meta.com/brand/resources/whatsapp/whatsapp-brand"
+  },
+  {
+    "id": "brand-signal",
+    "name": "Signal",
+    "category": "Social & media",
+    "domains": [
+      "signal.org"
+    ],
+    "aliases": [],
+    "source": "https://signal.org/brand",
+    "license": null,
+    "guidelines": "https://signal.org/brand"
+  },
+  {
+    "id": "brand-reddit",
+    "name": "Reddit",
+    "category": "Social & media",
+    "domains": [
+      "reddit.com"
+    ],
+    "aliases": [],
+    "source": "https://www.redditinc.com/brand",
+    "license": null,
+    "guidelines": "https://www.redditinc.com/brand"
+  },
+  {
+    "id": "brand-facebook",
+    "name": "Facebook",
+    "category": "Social & media",
+    "domains": [
+      "facebook.com"
+    ],
+    "aliases": [],
+    "source": "https://about.meta.com/brand/resources/facebook/logo",
+    "license": null,
+    "guidelines": "https://about.meta.com/brand/resources/facebook/logo"
+  },
+  {
+    "id": "brand-instagram",
+    "name": "Instagram",
+    "category": "Social & media",
+    "domains": [
+      "instagram.com"
+    ],
+    "aliases": [
+      "инстаграм"
+    ],
+    "source": "https://about.meta.com/brand/resources/instagram",
+    "license": null,
+    "guidelines": "https://about.meta.com/brand/resources/instagram"
+  },
+  {
+    "id": "brand-tiktok",
+    "name": "TikTok",
+    "category": "Social & media",
+    "domains": [
+      "tiktok.com"
+    ],
+    "aliases": [
+      "тикток"
+    ],
+    "source": "https://tiktok.com",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-netflix",
+    "name": "Netflix",
+    "category": "Social & media",
+    "domains": [
+      "netflix.com"
+    ],
+    "aliases": [],
+    "source": "https://brand.netflix.com/en/assets/logos",
+    "license": null,
+    "guidelines": "https://brand.netflix.com/en/assets/logos"
+  },
+  {
+    "id": "brand-steam",
+    "name": "Steam",
+    "category": "Social & media",
+    "domains": [
+      "steampowered.com"
+    ],
+    "aliases": [],
+    "source": "https://partner.steamgames.com/doc/marketing/branding",
+    "license": null,
+    "guidelines": "https://partner.steamgames.com/doc/marketing/branding"
+  },
+  {
+    "id": "brand-themoviedatabase",
+    "name": "TMDB",
+    "category": "Social & media",
+    "domains": [
+      "themoviedb.org"
+    ],
+    "aliases": [],
+    "source": "https://www.themoviedb.org/about/logos-attribution",
+    "license": null,
+    "guidelines": null
+  },
+  {
+    "id": "brand-grapheneos",
+    "name": "GrapheneOS",
+    "category": "Local",
+    "domains": [
+      "grapheneos.org"
+    ],
+    "aliases": [],
+    "source": "https://github.com/GrapheneOS/branding-extra/blob/5cc2e4b781345b89457d8ef814bd1aae56af289f/simple.svg",
+    "license": null,
+    "guidelines": "https://github.com/GrapheneOS/branding-extra"
+  },
+  {
+    "id": "icon-bookmark",
+    "name": "bookmark",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "закладка"
+    ]
+  },
+  {
+    "id": "icon-folder",
+    "name": "folder",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "папка"
+    ]
+  },
+  {
+    "id": "icon-star",
+    "name": "star",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "звезда"
+    ]
+  },
+  {
+    "id": "icon-compass",
+    "name": "compass",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "компас"
+    ]
+  },
+  {
+    "id": "icon-home",
+    "name": "home",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "дом"
+    ]
+  },
+  {
+    "id": "icon-globe",
+    "name": "globe",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "глобус"
+    ]
+  },
+  {
+    "id": "icon-link",
+    "name": "link",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "ссылка"
+    ]
+  },
+  {
+    "id": "icon-search",
+    "name": "search",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "поиск"
+    ]
+  },
+  {
+    "id": "icon-map-pin",
+    "name": "map pin",
+    "category": "Bookmarks & navigation",
+    "domains": [],
+    "aliases": [
+      "метка"
+    ]
+  },
+  {
+    "id": "icon-file-text",
+    "name": "file text",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "документ"
+    ]
+  },
+  {
+    "id": "icon-briefcase",
+    "name": "briefcase",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "работа"
+    ]
+  },
+  {
+    "id": "icon-clipboard",
+    "name": "clipboard",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "буфер"
+    ]
+  },
+  {
+    "id": "icon-printer",
+    "name": "printer",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "принтер"
+    ]
+  },
+  {
+    "id": "icon-pencil",
+    "name": "pencil",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "карандаш"
+    ]
+  },
+  {
+    "id": "icon-notebook-pen",
+    "name": "notebook pen",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "блокнот"
+    ]
+  },
+  {
+    "id": "icon-table",
+    "name": "table",
+    "category": "Work & documents",
+    "domains": [],
+    "aliases": [
+      "таблица"
+    ]
+  },
+  {
+    "id": "icon-code",
+    "name": "code",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "код"
+    ]
+  },
+  {
+    "id": "icon-terminal",
+    "name": "terminal",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "терминал"
+    ]
+  },
+  {
+    "id": "icon-bug",
+    "name": "bug",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "ошибка"
+    ]
+  },
+  {
+    "id": "icon-git-branch",
+    "name": "git branch",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "ветка"
+    ]
+  },
+  {
+    "id": "icon-binary",
+    "name": "binary",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "двоичный"
+    ]
+  },
+  {
+    "id": "icon-brackets",
+    "name": "brackets",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "скобки"
+    ]
+  },
+  {
+    "id": "icon-cpu",
+    "name": "cpu",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "процессор"
+    ]
+  },
+  {
+    "id": "icon-database",
+    "name": "database",
+    "category": "Development & terminal",
+    "domains": [],
+    "aliases": [
+      "база"
+    ]
+  },
+  {
+    "id": "icon-cloud",
+    "name": "cloud",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "облако"
+    ]
+  },
+  {
+    "id": "icon-server",
+    "name": "server",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "сервер"
+    ]
+  },
+  {
+    "id": "icon-network",
+    "name": "network",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "сеть"
+    ]
+  },
+  {
+    "id": "icon-wifi",
+    "name": "wifi",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "вайфай"
+    ]
+  },
+  {
+    "id": "icon-bluetooth",
+    "name": "bluetooth",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "блютуз"
+    ]
+  },
+  {
+    "id": "icon-hard-drive",
+    "name": "hard drive",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "диск"
+    ]
+  },
+  {
+    "id": "icon-router",
+    "name": "router",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "маршрутизатор"
+    ]
+  },
+  {
+    "id": "icon-ethernet-port",
+    "name": "ethernet port",
+    "category": "Cloud & servers",
+    "domains": [],
+    "aliases": [
+      "порт"
+    ]
+  },
+  {
+    "id": "icon-shield",
+    "name": "shield",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "щит"
+    ]
+  },
+  {
+    "id": "icon-key",
+    "name": "key",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "ключ"
+    ]
+  },
+  {
+    "id": "icon-lock",
+    "name": "lock",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "замок"
+    ]
+  },
+  {
+    "id": "icon-fingerprint",
+    "name": "fingerprint",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "отпечаток"
+    ]
+  },
+  {
+    "id": "icon-eye",
+    "name": "eye",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "глаз"
+    ]
+  },
+  {
+    "id": "icon-shield-check",
+    "name": "shield check",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "защита"
+    ]
+  },
+  {
+    "id": "icon-scan-face",
+    "name": "scan face",
+    "category": "Security",
+    "domains": [],
+    "aliases": [
+      "биометрия"
+    ]
+  },
+  {
+    "id": "icon-calendar",
+    "name": "calendar",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "календарь"
+    ]
+  },
+  {
+    "id": "icon-clock",
+    "name": "clock",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "часы"
+    ]
+  },
+  {
+    "id": "icon-alarm-clock",
+    "name": "alarm clock",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "будильник"
+    ]
+  },
+  {
+    "id": "icon-timer",
+    "name": "timer",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "таймер"
+    ]
+  },
+  {
+    "id": "icon-hourglass",
+    "name": "hourglass",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "песочные часы"
+    ]
+  },
+  {
+    "id": "icon-calendar-days",
+    "name": "calendar days",
+    "category": "Calendar & time",
+    "domains": [],
+    "aliases": [
+      "даты"
+    ]
+  },
+  {
+    "id": "icon-mail",
+    "name": "mail",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "конверт"
+    ]
+  },
+  {
+    "id": "icon-message-circle",
+    "name": "message circle",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "сообщение"
+    ]
+  },
+  {
+    "id": "icon-phone",
+    "name": "phone",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "телефон"
+    ]
+  },
+  {
+    "id": "icon-users",
+    "name": "users",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "люди"
+    ]
+  },
+  {
+    "id": "icon-video",
+    "name": "video",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "видео"
+    ]
+  },
+  {
+    "id": "icon-megaphone",
+    "name": "megaphone",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "рупор"
+    ]
+  },
+  {
+    "id": "icon-send",
+    "name": "send",
+    "category": "Communication",
+    "domains": [],
+    "aliases": [
+      "отправить"
+    ]
+  },
+  {
+    "id": "icon-book",
+    "name": "book",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "книга"
+    ]
+  },
+  {
+    "id": "icon-graduation-cap",
+    "name": "graduation cap",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "выпуск"
+    ]
+  },
+  {
+    "id": "icon-lightbulb",
+    "name": "lightbulb",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "идея"
+    ]
+  },
+  {
+    "id": "icon-library",
+    "name": "library",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "библиотека"
+    ]
+  },
+  {
+    "id": "icon-microscope",
+    "name": "microscope",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "микроскоп"
+    ]
+  },
+  {
+    "id": "icon-languages",
+    "name": "languages",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "языки"
+    ]
+  },
+  {
+    "id": "icon-flask-conical",
+    "name": "flask conical",
+    "category": "Learning",
+    "domains": [],
+    "aliases": [
+      "колба"
+    ]
+  },
+  {
+    "id": "icon-wallet",
+    "name": "wallet",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "кошелёк"
+    ]
+  },
+  {
+    "id": "icon-shopping-cart",
+    "name": "shopping cart",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "корзина"
+    ]
+  },
+  {
+    "id": "icon-credit-card",
+    "name": "credit card",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "карта"
+    ]
+  },
+  {
+    "id": "icon-banknote",
+    "name": "banknote",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "деньги"
+    ]
+  },
+  {
+    "id": "icon-receipt",
+    "name": "receipt",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "чек"
+    ]
+  },
+  {
+    "id": "icon-shopping-bag",
+    "name": "shopping bag",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "покупки"
+    ]
+  },
+  {
+    "id": "icon-chart-line",
+    "name": "chart line",
+    "category": "Finance & shopping",
+    "domains": [],
+    "aliases": [
+      "график"
+    ]
+  },
+  {
+    "id": "icon-ticket",
+    "name": "ticket",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "билет"
+    ]
+  },
+  {
+    "id": "icon-plane",
+    "name": "plane",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "самолёт"
+    ]
+  },
+  {
+    "id": "icon-train-front",
+    "name": "train front",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "поезд"
+    ]
+  },
+  {
+    "id": "icon-car",
+    "name": "car",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "автомобиль"
+    ]
+  },
+  {
+    "id": "icon-bike",
+    "name": "bike",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "велосипед"
+    ]
+  },
+  {
+    "id": "icon-bus",
+    "name": "bus",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "автобус"
+    ]
+  },
+  {
+    "id": "icon-luggage",
+    "name": "luggage",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "багаж"
+    ]
+  },
+  {
+    "id": "icon-ship",
+    "name": "ship",
+    "category": "Transport & travel",
+    "domains": [],
+    "aliases": [
+      "корабль"
+    ]
+  },
+  {
+    "id": "icon-heart-pulse",
+    "name": "heart pulse",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "пульс"
+    ]
+  },
+  {
+    "id": "icon-dumbbell",
+    "name": "dumbbell",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "гантель"
+    ]
+  },
+  {
+    "id": "icon-stethoscope",
+    "name": "stethoscope",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "стетоскоп"
+    ]
+  },
+  {
+    "id": "icon-pill",
+    "name": "pill",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "таблетка"
+    ]
+  },
+  {
+    "id": "icon-trophy",
+    "name": "trophy",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "кубок"
+    ]
+  },
+  {
+    "id": "icon-medal",
+    "name": "medal",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "медаль"
+    ]
+  },
+  {
+    "id": "icon-activity",
+    "name": "activity",
+    "category": "Health & sports",
+    "domains": [],
+    "aliases": [
+      "активность"
+    ]
+  },
+  {
+    "id": "icon-music",
+    "name": "music",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "музыка"
+    ]
+  },
+  {
+    "id": "icon-film",
+    "name": "film",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "кино"
+    ]
+  },
+  {
+    "id": "icon-gamepad-2",
+    "name": "gamepad 2",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "геймпад"
+    ]
+  },
+  {
+    "id": "icon-headphones",
+    "name": "headphones",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "наушники"
+    ]
+  },
+  {
+    "id": "icon-camera",
+    "name": "camera",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "камера"
+    ]
+  },
+  {
+    "id": "icon-clapperboard",
+    "name": "clapperboard",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "хлопушка"
+    ]
+  },
+  {
+    "id": "icon-mic",
+    "name": "mic",
+    "category": "Music, movies & games",
+    "domains": [],
+    "aliases": [
+      "микрофон"
+    ]
+  },
+  {
+    "id": "icon-paw-print",
+    "name": "paw print",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "лапа"
+    ]
+  },
+  {
+    "id": "icon-cat",
+    "name": "cat",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "кот"
+    ]
+  },
+  {
+    "id": "icon-dog",
+    "name": "dog",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "собака"
+    ]
+  },
+  {
+    "id": "icon-leaf",
+    "name": "leaf",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "лист"
+    ]
+  },
+  {
+    "id": "icon-tree-pine",
+    "name": "tree pine",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "ель"
+    ]
+  },
+  {
+    "id": "icon-coffee",
+    "name": "coffee",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "кофе"
+    ]
+  },
+  {
+    "id": "icon-pizza",
+    "name": "pizza",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "пицца"
+    ]
+  },
+  {
+    "id": "icon-apple",
+    "name": "apple",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "яблоко"
+    ]
+  },
+  {
+    "id": "icon-mountain",
+    "name": "mountain",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "гора"
+    ]
+  },
+  {
+    "id": "icon-sun",
+    "name": "sun",
+    "category": "Animals, food & nature",
+    "domains": [],
+    "aliases": [
+      "солнце"
+    ]
+  },
+  {
+    "id": "icon-arrow-up",
+    "name": "arrow up",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "вверх"
+    ]
+  },
+  {
+    "id": "icon-arrow-down",
+    "name": "arrow down",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "вниз"
+    ]
+  },
+  {
+    "id": "icon-arrow-left",
+    "name": "arrow left",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "влево"
+    ]
+  },
+  {
+    "id": "icon-arrow-right",
+    "name": "arrow right",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "вправо"
+    ]
+  },
+  {
+    "id": "icon-circle",
+    "name": "circle",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "круг"
+    ]
+  },
+  {
+    "id": "icon-square",
+    "name": "square",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "квадрат"
+    ]
+  },
+  {
+    "id": "icon-triangle",
+    "name": "triangle",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "треугольник"
+    ]
+  },
+  {
+    "id": "icon-plus",
+    "name": "plus",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "плюс"
+    ]
+  },
+  {
+    "id": "icon-check",
+    "name": "check",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "галочка"
+    ]
+  },
+  {
+    "id": "icon-x",
+    "name": "x",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "крестик"
+    ]
+  },
+  {
+    "id": "icon-heart",
+    "name": "heart",
+    "category": "Arrows, shapes & symbols",
+    "domains": [],
+    "aliases": [
+      "сердце"
+    ]
+  }
+]

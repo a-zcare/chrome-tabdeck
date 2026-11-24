@@ -33,12 +33,12 @@ export function watchDeck(listener: (deck: Deck) => void) {
 export async function mutateDeck(
   change: (deck: Deck) => Deck,
   checkpoint = false,
-  expected?: Deck,
+  matches?: (current: Deck) => boolean,
   publishSync = true,
 ) {
   return navigator.locks.request('tabdeck-deck', async () => {
     const current = await readDeck()
-    if (expected && JSON.stringify(current) !== JSON.stringify(expected))
+    if (matches && !matches(current))
       throw new Error(
         'Workspace changed in another tab. Reopen the editor and retry.',
       )

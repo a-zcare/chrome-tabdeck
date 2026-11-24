@@ -1,9 +1,12 @@
-import { useState, type ReactNode } from 'react'
-import type { Tile, Group, Profile, Note } from './model'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
+import type { Tile, Group, Profile, Note, VisualLibrary } from './model'
 import { id, safeURL } from './model'
-import { saveImages, validateImage } from './storage'
+import { saveImages } from './storage'
 import { Cover, Check, StyleForm, Modal, tags, useText } from './ui'
-import gallery from './gallery.json'
+import { prepareArtwork } from './picture-upload'
+import { suggestLogo } from './logo-suggestion'
+import { tileAppearance } from './appearance'
+const AppearanceEditor = lazy(() => import('./appearance-editor'))
 
 export function TileEditor({
   tile,
@@ -13,6 +16,8 @@ export function TileEditor({
   remove,
   bookmarks,
   profiles,
+  library,
+  updateLibrary,
 }: {
   tile: Tile
   profile: Profile
@@ -21,9 +26,13 @@ export function TileEditor({
   remove: () => void
   bookmarks: { title: string; url: string }[]
   profiles: Profile[]
+  library: VisualLibrary
+  updateLibrary: (change: (library: VisualLibrary) => void) => void
 }) {
   const t = useText()
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [value, set] = useState(tile)
+  const [filename, setFilename] = useState('')
   const [file, setFile] = useState<Blob>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -34,8 +43,8 @@ export function TileEditor({
   const upload = async (file: File | undefined) => {
     if (!file) return
     try {
-      await validateImage(file)
-      setFile(file)
+      setFile(await prepareArtwork(file))
+      setFilename(file.name.slice(0, 180))
       setError('')
     } catch {
       setError(
@@ -49,6 +58,7 @@ export function TileEditor({
   const duplicate = chosen.tiles.filter(
     (other) => other.id !== tile.id && sameURL(other.url, value.url),
   )
+  const logo = suggestLogo(value.url)
   const matching = bookmarks.filter((other) => sameURL(other.url, value.url))
   const submit = async () => {
     if (!value.title.trim() || (!value.note && !safeURL(value.url))) {
@@ -67,7 +77,8 @@ export function TileEditor({
       if (file) {
         const key = id()
         await saveImages(new Map([[key, file]]))
-        save({ ...entry, image: { local: key } }, target)
+        updateLibrary((l) => l.images.push({ id: key, name: filename }))
+        save({ ...entry, image: { local: key }, appearance: undefined }, target)
       } else save(entry, target)
     } catch {
       setError(
@@ -77,6 +88,33 @@ export function TileEditor({
       setBusy(false)
     }
   }
+  if (appearanceOpen)
+    return (
+      <Suspense
+        fallback={
+          <Modal
+            title={t('Tile appearance', 'Оформление плитки')}
+            close={() => setAppearanceOpen(false)}
+          >
+            {t('Loading…', 'Загрузка…')}
+          </Modal>
+        }
+      >
+        <AppearanceEditor
+          tile={value}
+          library={library}
+          peers={chosen.tiles}
+          allowGroup={false}
+          close={() => setAppearanceOpen(false)}
+          updateLibrary={updateLibrary}
+          save={(visual) => {
+            setFile(undefined)
+            update(visual)
+            setAppearanceOpen(false)
+          }}
+        />
+      </Suspense>
+    )
   return (
     <Modal title={t('Tile', 'Плитка')} close={close}>
       <form
@@ -177,7 +215,10 @@ export function TileEditor({
             void upload(e.dataTransfer.files[0])
           }}
         >
-          <Cover tile={value} preview={file} />
+          <Cover
+            tile={file ? { ...value, appearance: undefined } : value}
+            preview={file}
+          />
           <div>
             <label>
               {t(
@@ -186,7 +227,7 @@ export function TileEditor({
               )}
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
                 onChange={(e) => void upload(e.target.files?.[0])}
               />
             </label>
@@ -194,29 +235,32 @@ export function TileEditor({
               type="button"
               onClick={() => {
                 setFile(undefined)
-                update({ image: undefined })
+                update({ image: undefined, appearance: undefined })
               }}
             >
               {t('Remove image', 'Убрать изображение')}
             </button>
-            <details>
-              <summary>{t('Built-in gallery', 'Встроенная галерея')}</summary>
-              <div className="gallery">
-                {gallery.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-label={name}
-                    onClick={() => {
-                      setFile(undefined)
-                      update({ image: { gallery: name } })
-                    }}
-                  >
-                    <img src={'gallery/' + name} alt="" loading="lazy" />
-                  </button>
-                ))}
-              </div>
-            </details>
+            {logo && !file && (
+              <button
+                type="button"
+                onClick={() => {
+                  const appearance = tileAppearance(value)
+                  update({
+                    image: undefined,
+                    appearance: {
+                      ...appearance,
+                      symbol: { kind: 'logo', asset: logo.id, visible: true },
+                    },
+                  })
+                }}
+              >
+                {t('Use suggested logo', 'Выбрать логотип по адресу')} ·{' '}
+                {logo.name}
+              </button>
+            )}
+            <button type="button" onClick={() => setAppearanceOpen(true)}>
+              {t('Appearance', 'Оформление')}
+            </button>
           </div>
         </div>
         <StyleForm value={value.style} set={(style) => update({ style })} />

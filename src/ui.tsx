@@ -8,7 +8,8 @@ import {
   type CSSProperties,
 } from 'react'
 import { readImage } from './storage'
-import type { Style, Tile } from './model'
+import type { Style, Tile, Appearance } from './model'
+import { catalogURL } from './appearance'
 export const Lang = createContext<'en' | 'ru'>('en')
 export const useText = () => {
   const lang = useContext(Lang)
@@ -149,6 +150,11 @@ const translations: Record<string, string> = {
   holidays: 'Праздники',
   events: 'События',
   all: 'Все',
+  color: 'Цвет',
+  gradient: 'Градиент',
+  image: 'Картинка',
+  symbol: 'Символ',
+  background: 'Фон',
 }
 export function useImage(image: Tile['image'], preview?: Blob) {
   const [url, set] = useState('')
@@ -182,6 +188,23 @@ export function useImage(image: Tile['image'], preview?: Blob) {
       ? 'gallery/' + image.gallery
       : ''
 }
+function useVisibleArtwork() {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisible(true)
+        observer.disconnect()
+      }
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, visible }
+}
 export const colors = (s: Style): CSSProperties => ({
   backgroundColor: s.fill,
   color: s.text,
@@ -189,15 +212,28 @@ export const colors = (s: Style): CSSProperties => ({
   boxShadow: s.shadow ? '0 12px 30px #0006' : undefined,
 })
 export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
-  const url = useImage(tile.image, preview)
+  return tile.appearance ? (
+    <LayeredCover tile={tile} appearance={tile.appearance} />
+  ) : (
+    <LegacyCover tile={tile} preview={preview} />
+  )
+}
+function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
+  const { ref, visible } = useVisibleArtwork()
+  const url = useImage(
+    visible ? tile.image : undefined,
+    visible ? preview : undefined,
+  )
   return (
     <span
+      ref={ref}
       className={`cover shape-${tile.style.shape ?? 'rounded'} label-${tile.style.label ?? 'bottom'}`}
       style={colors(tile.style)}
     >
       <span className="picture">
         {url ? (
           <img
+            loading="lazy"
             src={url}
             draggable={false}
             alt=""
@@ -211,6 +247,114 @@ export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
         )}
       </span>
       <span className="tile-label">{tile.title}</span>
+    </span>
+  )
+}
+function LayeredCover({
+  tile,
+  appearance,
+}: {
+  tile: Tile
+  appearance: Appearance
+}) {
+  const { background, symbol, label, badge } = appearance
+  const { ref, visible } = useVisibleArtwork()
+  const back = useImage(
+    visible && background.visible && background.kind === 'image'
+      ? background.image
+      : undefined,
+  )
+  const front = useImage(
+    visible && symbol.visible && symbol.kind === 'image'
+      ? symbol.image
+      : undefined,
+  )
+  const asset =
+    visible &&
+    symbol.asset &&
+    ((symbol.kind === 'icon' && symbol.asset.startsWith('icon-')) ||
+      (symbol.kind === 'logo' && symbol.asset.startsWith('brand-')))
+      ? catalogURL(symbol.asset)
+      : ''
+  const content =
+    symbol.text ||
+    (symbol.kind === 'letter'
+      ? tile.title
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((word) => Array.from(word)[0]?.toUpperCase())
+          .join('')
+      : '')
+  const x = symbol.x ?? 50,
+    y = symbol.y ?? 50
+  const place = {
+    left: x + '%',
+    top: y + '%',
+    width: (symbol.scale ?? 62) + '%',
+    height: (symbol.scale ?? 62) + '%',
+    transform: `translate(-${x}%, -${y}%)`,
+    color: symbol.color,
+  }
+  const under =
+    background.kind === 'gradient'
+      ? `linear-gradient(145deg,${background.color ?? '#263650'},${background.second ?? '#101622'})`
+      : (background.color ?? tile.style.fill)
+  return (
+    <span
+      ref={ref}
+      className={`cover layered shape-${tile.style.shape ?? 'rounded'} label-${label.visible ? (tile.style.label === 'hidden' ? 'bottom' : (tile.style.label ?? 'bottom')) : 'hidden'}`}
+      style={{ ...colors(tile.style), background: 'transparent' }}
+    >
+      <span
+        className="layer-back"
+        aria-hidden="true"
+        hidden={!background.visible}
+        style={{ background: under }}
+      >
+        {back && (
+          <img
+            src={back}
+            loading="lazy"
+            alt=""
+            draggable={false}
+            style={{
+              objectFit: tile.style.fit ?? 'cover',
+              objectPosition: `${background.x ?? 50}% ${background.y ?? 50}%`,
+              transform: `scale(${(background.scale ?? 100) / 100})`,
+              transformOrigin: `${background.x ?? 50}% ${background.y ?? 50}%`,
+            }}
+          />
+        )}
+      </span>
+      {symbol.visible && (
+        <span className="layer-symbol" aria-hidden="true" style={place}>
+          {asset && symbol.kind === 'icon' ? (
+            <span
+              className="icon-mask"
+              style={{ maskImage: `url(${asset})` }}
+            />
+          ) : asset || front ? (
+            <img src={asset || front} loading="lazy" alt="" draggable={false} />
+          ) : (
+            <span
+              style={{
+                fontSize: `calc(${(symbol.scale ?? 62) / 62} * clamp(1rem, 5cqi, 3rem))`,
+              }}
+            >
+              {content}
+            </span>
+          )}
+        </span>
+      )}
+      <span className="tile-label" style={{ backgroundColor: label.backing }}>
+        {tile.title}
+      </span>
+      {badge.visible && badge.text && (
+        <span className="layer-badge" aria-hidden="true">
+          {badge.text}
+        </span>
+      )}
     </span>
   )
 }
