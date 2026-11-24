@@ -1019,3 +1019,23 @@ form footer {
   .settings-drawer .settings-footer .footer-spacer { display:none; }
   .settings-drawer .settings-footer button { min-width:0; padding-inline:8px; font-size:12px; }
 }
+
+.topbar .brand { flex: none; white-space: nowrap; }
+.topbar .profile-switcher { min-width: 0; max-width: 105px; }
+.topbar .top-search { max-width: 295px; }
+.edit-switch { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.edit-switch span { width: 20px; height: 12px; border-radius: 9px; background: var(--line); padding: 2px; display: inline-flex; }
+.edit-switch span::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.edit-switch[aria-checked=true] span { background: var(--accent); justify-content: end; }
+.edit-switch[aria-checked=true] span::after { background: var(--bg); }
+.mini-search .search-pop > :is(.filters, .search-profile, .search-examples, .search-chips, .muted, .button-row) { display: none; }
+.mini-search .search-scope { display: flex; gap: 6px; }
+.bookmark-link-row a { display:flex; align-items:center; gap:8px; min-width:0; padding:5px 4px; }
+.bookmark-link-row a > span:last-child, .note-single-line strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bookmark-link-icon, .note-icon { color: var(--muted); flex:none; }
+.note-single-line { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:8px; min-width:0; }
+.calendar-period { flex:1; text-transform:capitalize; }
+@media (max-width: 520px) {
+  .topbar .brand strong { display:none; }
+  .topbar .profile-switcher { max-width:70px; }
+}

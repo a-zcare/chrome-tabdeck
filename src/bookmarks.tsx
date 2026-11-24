@@ -60,6 +60,7 @@ export function flatten(
 export function Bookmarks({
   data,
   folders,
+  editing,
   setFolders,
   expanded,
   setExpanded,
@@ -67,6 +68,7 @@ export function Bookmarks({
   fail,
 }: {
   data: ReturnType<typeof useBookmarks>
+  editing: boolean
   folders: string[]
   setFolders: (v: string[]) => void
   expanded: string[]
@@ -79,21 +81,21 @@ export function Bookmarks({
   const [pinned, setPinned] = useState(false)
   const list = flatten(data.tree).filter(
     (n) =>
-      (!pinned || n.path.some((id) => folders.includes(id))) &&
+      (!editing || !pinned || n.path.some((id) => folders.includes(id))) &&
       (n.title + ' ' + n.url).toLowerCase().includes(query.toLowerCase()),
   )
   const links = (title: string, url: string) => (
-    <div className="item-row">
+    <div className="item-row bookmark-link-row">
       <a href={url} target="_blank" rel="noreferrer">
-        {title || url}
+        <span aria-hidden="true" className="bookmark-link-icon">↗</span><span>{title || url}</span>
       </a>
-      <button
+      {editing && <button
         title={t('Save as tile', 'Сохранить плиткой')}
         aria-label={t('Save as tile', 'Сохранить плиткой')}
         onClick={() => save(title || url, url)}
       >
         +
-      </button>
+      </button>}
     </div>
   )
   const branch = (nodes: Node[]) =>
@@ -105,7 +107,7 @@ export function Bookmarks({
           <button className="bookmark-folder-toggle" aria-expanded={!n.title || expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
             <span aria-hidden="true">{!n.title || expanded.includes(n.id) ? '⌄' : '›'}</span>{n.title || t('Folders', 'Папки')}
           </button>
-          {n.title && (
+          {editing && n.title && (
             <Check
               label={t('Selected folder', 'Выбранная папка')}
               value={folders.includes(n.id)}
@@ -135,12 +137,12 @@ export function Bookmarks({
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('Search bookmarks', 'Поиск закладок')}
       />
-      <Check
+      {editing && <Check
         value={pinned}
         set={setPinned}
         label={t('Selected folders only', 'Только выбранные папки')}
-      />
-      {query || pinned
+      />}
+      {query || (editing && pinned)
         ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
         : branch(data.tree)}
     </div>

@@ -909,7 +909,7 @@ test('large workspace keeps off-screen artwork and the catalog unloaded', async 
 
 test('search source picker, text scopes, all profiles and repeatable help tour', async () => {
   await page.getByRole('button',{name:'Skip setup'}).click()
-  await page.evaluate(async()=>{const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;deck.notes.push({id:'fixture-note',title:'Интервью prep',body:'Linux deployment notes',tags:['devops','на потом']});deck.profiles.find((p:any)=>p.id==='work').name='Моя работа';const study=deck.profiles.find((p:any)=>p.id==='study');study.tiles.push({...structuredClone(deck.profiles[0].tiles[0]),id:'study-github',title:'Study GitHub',url:'https://github.com/study-fixture',group:undefined});await chrome.storage.local.set({deck})})
+  await page.evaluate(async()=>{const {deck:raw}=await chrome.storage.local.get('deck');const deck=raw as any;deck.preferences.advancedSearch=true;deck.notes.push({id:'fixture-note',title:'Интервью prep',body:'Linux deployment notes',tags:['devops','на потом']});deck.profiles.find((p:any)=>p.id==='work').name='Моя работа';const study=deck.profiles.find((p:any)=>p.id==='study');study.tiles.push({...structuredClone(deck.profiles[0].tiles[0]),id:'study-github',title:'Study GitHub',url:'https://github.com/study-fixture',group:undefined});await chrome.storage.local.set({deck})})
   await page.reload();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
   const search=page.getByRole('combobox',{name:'Search workspace'});await search.fill('заметки: интервью');await expect(page.getByRole('option',{name:/Интервью prep/})).toBeVisible()
   await search.fill('профиль:Учёба github');await expect(page.getByRole('option',{name:/Study GitHub/})).toBeVisible()
