@@ -42,6 +42,7 @@ export function TransferUI({
   )
   const [profileName, setProfileName] = useState('')
   const [limit, setLimit] = useState(25)
+  const [summary, setSummary] = useState<{ imported: number; skipped: number; updated: number; undone?: boolean }>()
   const preview = links ?? (pending?.kind === 'night' ? pending : undefined)
   const unsupported =
     preview?.issues.filter((issue) => /URL$|unsupported value$/.test(issue))
@@ -71,6 +72,7 @@ export function TransferUI({
   const apply = (mode: 'merge' | 'replace' | 'new') =>
     void run(async () => {
       if (!pending && !preview) return
+      const outcome = { imported: 0, skipped: 0, updated: 0 }
       if (preview && attachments.size) {
         await saveImages(
           new Map(
@@ -83,7 +85,10 @@ export function TransferUI({
       }
       if (pending?.kind === 'backup') await saveImages(pending.images)
       await mutateDeck((data) => {
-        if (pending?.kind === 'backup') return pending.deck
+        if (pending?.kind === 'backup') {
+          outcome.imported = pending.deck.profiles.reduce((sum, p) => sum + p.tiles.length, 0)
+          return pending.deck
+        }
         const active = data.profiles.find((p) => p.id === profile.id)
         if (!active) throw new Error('Profile has changed.')
         if (preview) {
@@ -97,7 +102,7 @@ export function TransferUI({
                   groups: [],
                 }
               : active
-          mergeLinks(
+          const applied = mergeLinks(
             destination,
             {
               ...preview,
@@ -111,6 +116,9 @@ export function TransferUI({
             rule,
             mode === 'replace',
           )
+          outcome.imported = applied.added + applied.updated
+          outcome.updated = applied.updated
+          outcome.skipped = applied.skipped + preview.tiles.length - included.length + unsupported
           if (mode === 'new') {
             data.profiles.push(destination)
             data.active = destination.id
@@ -137,7 +145,8 @@ export function TransferUI({
         }
         return data
       }, true)
-      close()
+      if (pending?.kind === 'tabdeck-template' && !preview) close()
+      else setSummary(outcome)
     })
   return (
     <Modal
@@ -188,8 +197,8 @@ export function TransferUI({
             {t('Export appearance template', 'Экспорт шаблона оформления')}
           </button>
         </div>
-        <h3>{t('Import preview', 'Предпросмотр импорта')}</h3>
-        <ImportSource
+        {!summary && <h3>{t('Import preview', 'Предпросмотр импорта')}</h3>}
+        {!summary && <ImportSource
           deck={deck}
           profileId={profile.id}
           initial={initial}
@@ -197,14 +206,26 @@ export function TransferUI({
           run={run}
           setPending={(value) => {
             setPending(value)
+            setSummary(undefined)
             resetPreview()
           }}
           setLinks={(value) => {
             setLinks(value)
+            setSummary(undefined)
             resetPreview()
           }}
-        />
-        {preview && (
+        />}
+        {summary && (
+          <section className="stack" role="status" aria-live="polite">
+            <h3>{summary.undone ? t('Import undone', 'Импорт отменён') : t('Import complete', 'Импорт завершён')}</h3>
+            <p>{t('Imported', 'Перенесено')}: {summary.imported} · {t('Skipped', 'Пропущено')}: {summary.skipped}{summary.updated ? ` · ${t('Updated', 'Обновлено')}: ${summary.updated}` : ''}</p>
+            <div className="button-row">
+              {!summary.undone && <button onClick={() => void run(async () => { await recover(); setSummary((current) => current ? { ...current, undone: true } : current) })}>{t('Undo import', 'Отменить импорт')}</button>}
+              <button onClick={close}>{t('Close import summary', 'Закрыть сводку')}</button>
+            </div>
+          </section>
+        )}
+        {!summary && preview && (
           <>
             <p>
               {preview.groups.length} {t('groups', 'групп')} · {included.length}{' '}
@@ -373,7 +394,7 @@ export function TransferUI({
             </button>
           </>
         )}
-        {pending?.kind === 'backup' && (
+        {!summary && pending?.kind === 'backup' && (
           <>
             <p>
               {pending.deck.profiles.length} {t('profiles', 'профилей')} ·{' '}
@@ -391,7 +412,7 @@ export function TransferUI({
             </button>
           </>
         )}
-        {pending?.kind === 'tabdeck-template' && (
+        {!summary && pending?.kind === 'tabdeck-template' && (
           <>
             {!!pending.tilePresets?.length && (
               <p>
@@ -413,7 +434,7 @@ export function TransferUI({
             </button>
           </>
         )}
-        <button
+        {!summary && <button
           disabled={busy}
           onClick={() =>
             void run(async () => {
@@ -423,7 +444,7 @@ export function TransferUI({
           }
         >
           {t('Restore recovery point', 'Вернуть точку восстановления')}
-        </button>
+        </button>}
       </section>
     </Modal>
   )

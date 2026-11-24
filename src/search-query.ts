@@ -16,6 +16,19 @@ export type ParsedSearch = {
   command: boolean;
 };
 
+/** Remove complete recognized filter tokens, including quoted values. */
+export function removeSearchFilter(raw: string, kind: "source" | "profile" | "tag", source?: SearchSource): string {
+  const sourceNames: Record<string, string> = {
+    tiles: "(?:плитки|tiles)", bookmarks: "(?:закладки|bookmarks)",
+    notes: "(?:заметки|notes)", events: "(?:календарь|calendar)",
+    birthdays: "(?:дни\\s+рождения|birthdays)", holidays: "(?:праздники|holidays)",
+    commands: "(?:команды|commands)",
+  };
+  const key = kind === "source" ? sourceNames[source ?? ""] : kind === "profile" ? "(?:профиль|profile)" : "(?:тег|tag)";
+  if (!key) return raw;
+  return raw.replace(new RegExp(`(^|\\s)${key}:\\s*(?:"[^"]*"|'[^']*'|[^\\s]+)`, "giu"), " ").replace(/\s+/g, " ").trim();
+}
+
 /** Parse the small, local search grammar without changing ordinary search text. */
 export function parseSearchQuery(raw: string): ParsedSearch {
   const command = /^\s*>/.test(raw);

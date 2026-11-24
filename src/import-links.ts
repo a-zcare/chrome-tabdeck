@@ -322,6 +322,9 @@ export function mergeLinks(
   rule: DuplicateRule,
   replace: boolean,
 ) {
+  let added = 0
+  let updated = 0
+  let skipped = 0
   if (replace) {
     profile.tiles = []
     profile.groups = []
@@ -351,23 +354,28 @@ export function mergeLinks(
     if (
       (match && rule === 'skip') ||
       (!url && tile.note && noteIds.has(tile.note) && rule !== 'both')
-    )
+    ) {
+      skipped++
       continue
+    }
     const next = {
       ...tile,
       id: match && rule === 'update' ? match.id : id(),
       group: tile.group ? groupIds.get(tile.group) : undefined,
     }
-    if (match && rule === 'update')
+    if (match && rule === 'update') {
       Object.assign(match, next, { pos: match.pos, opened: match.opened })
-    else {
+      updated++
+    } else {
       profile.tiles.push(next)
       if (url) byURL.set(url, next)
       if (tile.note) noteIds.add(tile.note)
+      added++
     }
   }
   const used = new Set(profile.tiles.map((tile) => tile.group))
   profile.groups = profile.groups.filter(
     (group) => !addedGroupIds.has(group.id) || used.has(group.id),
   )
+  return { added, updated, skipped }
 }

@@ -1,6 +1,8 @@
 import { defaults, deckSchema } from './model'
 import { scheduleBirthdays } from './calendar'
 import { mutateDeck } from './storage'
+import { parseSearchQuery } from './search-query'
+import { localDay, plus } from './dates'
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   void navigator.locks.request('tabdeck-deck', async () => {
     const { deck } = await chrome.storage.local.get('deck')
@@ -21,42 +23,82 @@ chrome.action.onClicked.addListener((tab) => {
   void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {})
 })
 chrome.omnibox.onInputChanged.addListener((text, suggest) => {
-  const query = text.trim().toLocaleLowerCase()
-  if (!query) return suggest([])
+  const parsed = parseSearchQuery(text)
+  const query = parsed.text.toLocaleLowerCase().trim()
+  if (!text.trim()) return suggest([])
   void chrome.storage.local.get(['deck', 'omniboxSources', 'google', 'holidays', 'ics']).then(async ({ deck, omniboxSources, google, holidays, ics }) => {
     const data = deckSchema.safeParse(deck).data
     if (!data) return suggest([])
-    const allowed = Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks']
-    const items: chrome.omnibox.SuggestResult[] = []
-    const profiles = data.profiles
-    if (allowed.includes('tiles')) for (const profile of profiles) for (const tile of profile.tiles) {
-      if (tile.url && `${tile.title} ${tile.url}`.toLocaleLowerCase().includes(query)) items.push({ content: tile.url, description: `${escapeOmnibox(tile.title)} <dim>· ${escapeOmnibox(profile.name)}</dim>` })
+    const configured = new Set(Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks'])
+    const restrict = parsed.sources.length ? new Set(parsed.sources) : configured
+    const sourceEnabled = (source: string) => {
+      const setting = source === 'birthdays' || source === 'holidays' ? 'events' : source
+      return configured.has(setting) && (data.preferences.sources as Record<string, boolean>)[source] === true && (restrict.has(source) || restrict.has(setting))
     }
-    if (allowed.includes('notes')) for (const note of data.notes) if (`${note.title} ${note.body} ${note.tags.join(' ')}`.toLocaleLowerCase().includes(query)) items.push({ content: `notes: ${text}`, description: `${escapeOmnibox(note.title)} <dim>· TabDeck note</dim>` })
-    if (allowed.includes('events')) {
+    const activeProfile = data.profiles.find((p) => p.id === data.active) ?? data.profiles[0]
+    const rawProfile = parsed.profile?.toLocaleLowerCase()
+    const profileName = rawProfile ? ({ 'работа':'work','учёба':'study','учеба':'study','личное':'personal' } as Record<string,string>)[rawProfile] ?? rawProfile : undefined
+    const profiles = profileName ? data.profiles.filter((p) => [p.name,p.id].some((v)=>v.toLocaleLowerCase()===profileName)) : [activeProfile]
+    const items: (chrome.omnibox.SuggestResult & { score?: number })[] = []
+    const matches = (haystack: string, source: string) => {
+      const needle = [query, parsed.terms?.[source as keyof typeof parsed.terms]].filter(Boolean).join(' ').toLocaleLowerCase()
+      return !needle || needle.split(/\s+/).every((part)=>haystack.toLocaleLowerCase().includes(part))
+    }
+    const push = (kind:string, id:string, title:string, detail:string, value:string, haystack:string) => {
+      if (!matches(haystack,kind)) return
+      const lower=haystack.toLocaleLowerCase(), needle=query
+      const score = !needle ? 1 : lower.startsWith(needle) ? 100 : title.toLocaleLowerCase()===needle ? 120 : lower.includes(needle) ? 50 : 0
+      items.push({content:`tabdeck-result:${encodeURIComponent(JSON.stringify({kind,id,value,query:text,title}))}`,description:`${escapeOmnibox(title)} <dim>· ${escapeOmnibox(detail)}</dim>`,score})
+    }
+    if (sourceEnabled('tiles')) for (const profile of profiles) for (const tile of profile?.tiles ?? []) {
+      if (tile.url) push('tile',tile.id,tile.title,profile.name,tile.url,`${tile.title} ${tile.url} ${tile.tags.join(' ')}`)
+    }
+    if (sourceEnabled('notes')) for (const note of data.notes) push('note',note.id,note.title,'TabDeck · note',note.id,`${note.title} ${note.body} ${note.tags.join(' ')}`)
+    if (sourceEnabled('events') || sourceEnabled('birthdays') || sourceEnabled('holidays')) {
       const cached = [
         ...(google && typeof google === 'object' && 'entries' in google && Array.isArray(google.entries) ? google.entries : []),
         ...(Array.isArray(ics) ? ics : []),
         ...(holidays && typeof holidays === 'object' ? Object.values(holidays).flatMap((v) => v && typeof v === 'object' && 'entries' in v && Array.isArray(v.entries) ? v.entries : []) : []),
-      ] as { title?: string; date?: string; source?: string }[]
-      for (const event of cached) if (`${event.title ?? ''} ${event.date ?? ''} ${event.source ?? ''}`.toLocaleLowerCase().includes(query)) items.push({ content: `calendar: ${query}`, description: `${escapeOmnibox(event.title ?? 'Calendar event')} <dim>· cached</dim>` })
+      ] as { id?:string; title?: string; date?: string; source?: string; url?:string }[]
+      const day = localDay(data.preferences.zone)
+      const tomorrow = plus(day,1)
+      for (const event of cached) {
+        const type=event.source?.toLocaleLowerCase().includes('holiday')||event.source?.toLocaleLowerCase().includes('празд')?'holidays':event.source?.toLocaleLowerCase().includes('birthday')||event.source?.toLocaleLowerCase().includes('день рождения')?'birthdays':'events'
+        if(!sourceEnabled(type) && !(type==='birthdays'&&sourceEnabled('events')) && !(type==='holidays'&&sourceEnabled('events'))) continue
+        if (parsed.range==='tomorrow' && event.date?.slice(0,10)!==tomorrow) continue
+        if (parsed.range==='today' && event.date?.slice(0,10)!==day) continue
+        push('event',event.id??`${event.date}:${event.title}`,event.title??'Calendar event',`${event.source??'Calendar'} · cached`,event.url??`calendar:${query}`,`${event.title??''} ${event.date??''} ${event.source??''}`)
+      }
     }
-    if (allowed.includes('bookmarks') && await chrome.permissions.contains({ permissions: ['bookmarks'] })) {
-      const walk = (nodes: chrome.bookmarks.BookmarkTreeNode[]) => { for (const node of nodes) { if (node.url && `${node.title} ${node.url}`.toLocaleLowerCase().includes(query)) items.push({ content: node.url, description: `${escapeOmnibox(node.title)} <dim>· Chrome</dim>` }); if (node.children) walk(node.children) } }
+    if (sourceEnabled('bookmarks') && await chrome.permissions.contains({ permissions: ['bookmarks'] })) {
+      const walk = (nodes: chrome.bookmarks.BookmarkTreeNode[]) => { for (const node of nodes) { if (node.url) push('bookmark',node.id,node.title||node.url,'Chrome',node.url,`${node.title} ${node.url}`); if (node.children) walk(node.children) } }
       try { walk(await chrome.bookmarks.getTree()) } catch { /* optional permission can be revoked while searching */ }
     }
-    suggest(items.slice(0, 6))
+    items.sort((a,b)=>(b.score??0)-(a.score??0))
+    suggest(items.slice(0, 6).map(({score,...item})=>item))
   }).catch(() => suggest([]))
 })
 chrome.omnibox.onInputEntered.addListener((text, disposition) => {
+  const route = (url:string) => {
+    if(disposition==='currentTab') void chrome.tabs.query({active:true,currentWindow:true}).then(([tab])=>tab?.id===undefined?chrome.tabs.create({url}):chrome.tabs.update(tab.id,{url}))
+    else void chrome.tabs.create({url, active: disposition !== 'newBackgroundTab'})
+  }
+  if(text.startsWith('tabdeck-result:')) {
+    try {
+      const result=JSON.parse(decodeURIComponent(text.slice('tabdeck-result:'.length))) as {kind:string;value:string;query:string;title:string}
+      if(result.kind==='tile'||result.kind==='bookmark') { route(result.value); return }
+      const search=result.kind==='note'?`notes:"${result.title.replaceAll('"','')}"`:`calendar:"${result.title.replaceAll('"','')}"`
+      route(chrome.runtime.getURL('index.html?search='+encodeURIComponent(search)))
+    } catch { route(chrome.runtime.getURL('index.html?search='+encodeURIComponent(text))) }
+    return
+  }
   const url = /^https?:\/\//i.test(text) ? text : ''
   if (url) {
-    const create = disposition === 'currentTab' ? chrome.tabs.update({ url }) : chrome.tabs.create({ url, active: disposition !== 'newBackgroundTab' })
-    void create
+    route(url)
     return
   }
   const target = chrome.runtime.getURL('index.html?search=' + encodeURIComponent(text))
-  void chrome.tabs.create({ url: target, active: disposition !== 'newBackgroundTab' })
+  route(target)
 })
 const escapeOmnibox = (value: string) => value.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
 chrome.runtime.onMessage.addListener((message, sender, respond) => {

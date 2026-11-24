@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSearchQuery } from "../src/search-query";
+import { parseSearchQuery, removeSearchFilter } from "../src/search-query";
 
 test("search scopes and local schedule phrases are parsed without a service", () => {
   assert.deepEqual(
@@ -24,4 +24,12 @@ test("search scopes and local schedule phrases are parsed without a service", ()
   assert.equal(parseSearchQuery("тег:devops linux").tag, "devops");
   assert.equal(parseSearchQuery("тег:devops linux").text, "linux");
   assert.equal(parseSearchQuery("> новая заметка").command, true);
+  const profileQuery = 'профиль:"Моя работа" github';
+  assert.equal(parseSearchQuery(profileQuery).profile, 'Моя работа');
+  assert.equal(removeSearchFilter(profileQuery, 'profile'), 'github');
+  const tagQuery = 'тег:"на потом" linux';
+  assert.equal(parseSearchQuery(tagQuery).tag, 'на потом');
+  assert.equal(removeSearchFilter(tagQuery, 'tag'), 'linux');
+  assert.equal(removeSearchFilter('profile:"Моя работа" tag:"на потом" github', 'profile'), 'tag:"на потом" github');
+  assert.equal(removeSearchFilter('notes:"план на год" tag:devops linux', 'source', 'notes'), 'tag:devops linux');
 });
