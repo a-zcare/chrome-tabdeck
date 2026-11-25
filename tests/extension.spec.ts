@@ -101,6 +101,10 @@ test('settings preview, cancel, profile isolation, text scale and language persi
   await page.getByLabel('Language').selectOption('ru')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Настройки', exact: true })).toBeVisible()
+  await expect.poll(async () => page.evaluate(async () => {
+    const { deck } = await chrome.storage.local.get('deck') as any
+    return [deck.preferences.textSize, deck.preferences.language, deck.profiles.find((p: any) => p.id === 'work').tileSizing.size]
+  })).toEqual(['xlarge', 'ru', 'small'])
   await page.reload()
   const result = await page.evaluate(async () => {
     const { deck } = await chrome.storage.local.get('deck') as any
