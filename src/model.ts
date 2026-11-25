@@ -186,6 +186,7 @@ const profile = z.object({
   bookmarksCollapsed: z.boolean().default(false),
   calendarCollapsed: z.boolean().default(false),
   calendarUnderBookmarks: z.boolean().default(true),
+  notesGroup: z.string().optional(),
   calendarMode: z.enum(['today', 'week', 'month']).default('today'),
   // Older saved profiles without an explicit size keep their previous compact appearance.
   tileSizing: sizing.default({ size: 'small', width: 86, height: 92, gap: 9, columns: 'auto' }),
