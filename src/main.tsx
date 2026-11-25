@@ -24,7 +24,8 @@ import {
   type Note,
   type Panel,
 } from './model'
-import { localImageRefs, visualOf } from './appearance'
+import { catalogURL, localImageRefs, visualOf } from './appearance'
+import { suggestLogo } from './logo-suggestion'
 import { readDeck, watchDeck, mutateDeck, extension, recover } from './storage'
 import {
   readCalendar,
@@ -426,20 +427,26 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
     }, true)
     setUndoBulk(undefined)
   }
-  const newNote = (title = '') =>
-    setDialog({ kind: 'note', note: { id: id(), title, body: '', tags: [] }, readOnly: false })
+  const newNote = (title = '') => {
+    if (draft) setDialog({ kind: 'note', note: { id: id(), title, body: '', tags: [] } })
+  }
+  const editNote = (note: Note) => {
+    if (draft) setDialog({ kind: 'note', note })
+  }
   const openNote = (id: string) => {
     const note = working.notes.find((n) => n.id === id)
     if (note) setDialog({ kind: 'note', note, readOnly: true })
   }
   const openTile = (tile: Tile) => {
-    void mutateDeck((d) => {
-      const item = d.profiles
-        .find((p) => p.id === profile.id)
-        ?.tiles.find((t) => t.id === tile.id)
-      if (item) item.opened = Date.now()
-      return d
-    }).catch(fail)
+    if (!draft || !tile.note) {
+      void mutateDeck((d) => {
+        const item = d.profiles
+          .find((p) => p.id === profile.id)
+          ?.tiles.find((t) => t.id === tile.id)
+        if (item) item.opened = Date.now()
+        return d
+      }).catch(fail)
+    }
     if (tile.note) {
       openNote(tile.note)
       return
@@ -560,14 +567,57 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           configure={() => openSettings('calendar')}
         />
       )
+    const group = profile.groups.find((item) => item.id === profile.notesGroup)
+    const groupNotes = new Set<string>()
+    const noteLogos = new Map<string, string>()
+    for (const tile of profile.tiles) {
+      if (!tile.note) continue
+      if (group && tile.group === group.id) groupNotes.add(tile.note)
+      if (!noteLogos.has(tile.note) && safeURL(tile.url)) {
+        const logo = suggestLogo(tile.url)
+        if (logo) noteLogos.set(tile.note, logo.id)
+      }
+    }
+    const notes = group
+      ? working.notes.filter((note) => note.id === group.note || groupNotes.has(note.id))
+      : working.notes
     return (
       <div className="stack">
-        {draft && <button onClick={() => newNote()}>
-          {t('New note', 'Новая заметка')}
-        </button>}
-        {working.notes.map((note) => (
-          <div className="note-row" key={note.id}><button className="note-preview note-single-line" onClick={() => openNote(note.id)}><span className="note-icon" aria-hidden="true">▤</span><strong>{note.title}</strong></button>{draft && <button className="note-edit" aria-label={t('Edit note','Изменить заметку')} onClick={()=>setDialog({kind:'note',note,readOnly:false})}>✎</button>}</div>
-        ))}
+        {draft && <>
+          <button onClick={() => newNote()}>{t('New note', 'Новая заметка')}</button>
+          <div className="notes-group-filter">
+            <label htmlFor="notes-panel-group">{t('Notes group', 'Группа заметок')}</label>
+            <select id="notes-panel-group" value={group?.id ?? ''} onChange={(event) => {
+              const selection = event.currentTarget.value
+              updateProfile((item) => { item.notesGroup = selection || undefined })
+            }}>
+              <option value="">{t('All notes', 'Все заметки')}</option>
+              {profile.groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+        </>}
+        {group && !notes.length && <p className="muted">{t('No notes in this group', 'В этой группе нет заметок')}</p>}
+        {notes.map((note) => {
+          const logo = noteLogos.get(note.id)
+          return (
+            <div className="note-row" key={note.id}>
+              <button className="note-preview note-single-line" title={note.title} onClick={() => openNote(note.id)}>
+                <span className="note-icon bookmark-favicon" aria-hidden="true">
+                  <span>▤</span>
+                  {logo && <img
+                    key={logo}
+                    src={catalogURL(logo)}
+                    alt=""
+                    onLoad={(event) => { event.currentTarget.dataset.loaded = 'true' }}
+                    onError={(event) => { event.currentTarget.hidden = true }}
+                  />}
+                </span>
+                <strong>{note.title}</strong>
+              </button>
+              {draft && <button className="note-edit" aria-label={t('Edit note', 'Изменить заметку') + ' · ' + note.title} onClick={() => editNote(note)}>✎</button>}
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -631,7 +681,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           }),
       }),
     ),
-    { label: t('New note', 'Новая заметка'), run: () => newNote() },
+    ...(draft ? [{ label: t('New note', 'Новая заметка'), run: () => newNote() }] : []),
     { label: t('Add tile', 'Добавить плитку'), run: () => quick() },
     {
       label: t('Calendar today', 'Календарь на сегодня'),
@@ -732,7 +782,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
               deck={working} profile={profile} setProfile={switchProfile} data={data} day={day}
               bookmarks={links} bookmarksAvailable={bookmarks.allowed}
               openSettings={() => openSettings('calendar')}
-              openTile={openTile} openNote={(n) => openNote(n.id)} newNote={newNote}
+              openTile={openTile} openNote={(n) => openNote(n.id)} newNote={draft ? newNote : undefined}
               openEvent={(entry) => setDialog({ kind: 'event', entry })} actions={actions} fail={fail} />}
         <div className="top-actions">
           {!calendarPage && <button className={`edit-switch ${draft?'is-editing':''}`} type="button" role="switch" aria-checked={!!draft} aria-label={t('Edit workspace', 'Редактирование')} onClick={draft ? requestLeaveEditing : beginEditing}><span aria-hidden="true" />{draft?t('Edits on','Правки вкл'):t('Edit','Правки')}</button>}
@@ -1256,6 +1306,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
               ? () => {
                   updateProfile((p) => {
                     p.groups = p.groups.filter((g) => g.id !== dialog.group.id)
+                    if (p.notesGroup === dialog.group.id) delete p.notesGroup
                     for (const tile of p.tiles)
                       if (tile.group === dialog.group.id) delete tile.group
                   })
@@ -1265,8 +1316,21 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           }
         />
       )}
-      {dialog?.kind === 'note' && dialog.readOnly && <Modal title={dialog.note.title || t('Note','Заметка')} close={close}><article className="note-reader"><p>{dialog.note.body}</p>{dialog.note.tags.length>0&&<div className="note-tags">{dialog.note.tags.map((tag)=><span key={tag}>#{tag}</span>)}</div>}<footer><button className="primary" onClick={()=>setDialog({kind:'note',note:dialog.note,readOnly:false})}>{t('Edit note','Изменить заметку')}</button><button onClick={close}>{t('Close','Закрыть')}</button></footer></article></Modal>}
-      {dialog?.kind === 'note' && !dialog.readOnly && (
+      {dialog?.kind === 'note' && (dialog.readOnly || !draft) && (
+        <Modal title={dialog.note.title || t('Note', 'Заметка')} close={close}>
+          <article className="note-reader">
+            <p>{dialog.note.body}</p>
+            {dialog.note.tags.length > 0 && (
+              <div className="note-tags">{dialog.note.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>
+            )}
+            <footer>
+              {draft && <button className="primary" onClick={() => editNote(dialog.note)}>{t('Edit note', 'Изменить заметку')}</button>}
+              <button onClick={close}>{t('Close', 'Закрыть')}</button>
+            </footer>
+          </article>
+        </Modal>
+      )}
+      {dialog?.kind === 'note' && !dialog.readOnly && draft && (
         <NoteEditor
           key={dialog.note.id}
           note={dialog.note}

@@ -30,7 +30,7 @@ type Props = {
   bookmarksAvailable: boolean;
   openSettings: () => void;
   openNote: (n: Note) => void;
-  newNote: (title: string) => void;
+  newNote?: (title: string) => void;
   openEvent: (e: Entry) => void;
   actions: Action[];
   fail: (e: unknown) => void;
@@ -250,7 +250,7 @@ export function Search({
     function dateQuery() {
       return !!parsed.range;
     }
-    if (needle && !parsed.range)
+    if (newNote && needle && !parsed.range)
       results.push({
         type: 'notes',
         label: t("New note", "Новая заметка") + " · " + parsed.text,

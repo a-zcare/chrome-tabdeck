@@ -1033,7 +1033,7 @@ form footer {
 .bookmark-link-row a { display:flex; align-items:center; gap:8px; min-width:0; padding:5px 4px; }
 .bookmark-link-row a > span:last-child, .note-single-line strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bookmark-link-icon, .note-icon { color: var(--muted); flex:none; }
-.note-single-line { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:8px; min-width:0; }
+.note-single-line { display:flex; justify-content:flex-start; align-items:center; gap:8px; min-width:0; }
 .calendar-period { flex:1; text-transform:capitalize; }
 @media (max-width: 520px) {
   .topbar .brand strong { display:none; }
@@ -1098,6 +1098,10 @@ form footer {
 .bookmark-favicon img { position: absolute; inset: 0; width: 16px; height: 16px; border-radius: 3px; }
 .bookmark-favicon img[hidden] { display: none; }
 .bookmark-link-row > button { padding: 2px 7px; }
+.notes-group-filter { display: grid; gap: 4px; min-width: 0; }
+.notes-group-filter select { width: 100%; min-width: 0; }
+.note-icon img[data-loaded] { background: #fff; padding: 1px; }
+.note-icon:has(img[data-loaded]:not([hidden])) > span { visibility: hidden; }
 .note-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .note-preview { flex: 1; min-width: 0; padding: 5px 3px; border-color: transparent; background: transparent; font-size: 12px; }
 .note-edit { padding: 3px 7px; }
