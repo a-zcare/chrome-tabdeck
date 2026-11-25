@@ -1260,3 +1260,12 @@ form footer {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.edit-modules { margin-block: 10px 14px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.edit-modules h2 { margin: 0 0 10px; font-size: calc(16px * var(--td-font-scale, 1)); }
+.edit-module-list, .edit-module { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.edit-module button, .edit-module select { min-height: 44px; font-size: calc(14px * var(--td-font-scale, 1)); }
+.edit-module button { display: flex; align-items: center; gap: 12px; }
+.edit-module button small { color: var(--muted); }
+.edit-module button[aria-checked="true"] { border-color: var(--accent); }
+.edit-module button[aria-checked="true"] small { color: var(--accent); }

@@ -841,21 +841,45 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                   </button>
                 </>
               )}
-              {!focus &&
-                !profile.tilesOnly &&
-                panels.map((key) => (
-                  <button
-                    key={key}
-                    aria-pressed={
-                      profile.panels.find((p) => p.id === key)?.visible
-                    }
-                    onClick={() => togglePanel(key)}
-                  >
-                    {panelName(key, t)}
-                  </button>
-                ))}
+
             </div>
           </div>
+          {draft && (
+            <section className="edit-modules" aria-label={t('Workspace modules', 'Модули вкладки')}>
+              <h2>{t('Workspace modules', 'Модули вкладки')}</h2>
+              <div className="edit-module-list">
+                {panels.map((key) => {
+                  const panel = profile.panels.find((item) => item.id === key)!
+                  const label = panelName(key, t)
+                  return (
+                    <div className="edit-module" key={key}>
+                      <button type="button" role="switch" aria-checked={panel.visible} onClick={() => togglePanel(key)}>
+                        <span>{label}</span>
+                        <small aria-hidden="true">{panel.visible ? t('On', 'Вкл') : t('Off', 'Выкл')}</small>
+                      </button>
+                      {panel.visible && (
+                        <select aria-label={label + ' · ' + t('Placement', 'Расположение')} value={panel.side}
+                          onChange={(event) => {
+                            const side = event.target.value as Profile['panels'][number]['side']
+                            updateProfile((item) => {
+                              const module = item.panels.find((entry) => entry.id === key)!
+                              module.side = side
+                            })
+                            setOverlay(undefined)
+                          }}>
+                          <option value="left">{t('Left', 'Слева')}</option>
+                          <option value="right">{t('Right', 'Справа')}</option>
+                          <option value="top">{t('Top', 'Сверху')}</option>
+                          <option value="bottom">{t('Bottom', 'Снизу')}</option>
+                          <option value="overlay">{t('Overlay', 'Поверх')}</option>
+                        </select>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
           {renderPanels('top')}
           {renderPanels('overlay')}
           <div className="workspace-body">
