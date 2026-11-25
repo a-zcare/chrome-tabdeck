@@ -98,9 +98,15 @@ try {
   await page.reload()
   await page.waitForSelector('.workspace .tile')
   if (!process.env.TABDECK_BASELINE) {
-    await page.locator('.topdeck-rail').screenshot({ path: join(out, 'calendar-under-bookmarks.png') })
+    await page.locator('.topdeck-rail').screenshot({
+      path: join(out, 'calendar-under-bookmarks.png'),
+      style: '.topbar { position: static !important; }',
+    })
     await page.evaluate(() => window.scrollTo(0, 0))
     const actions = page.getByRole('button', { name: 'Workspace actions', exact: true })
+    await actions.click()
+    await page.screenshot({ path: join(out, 'workspace-actions.png') })
+    await actions.click()
     await actions.click()
     await page.getByRole('button', { name: 'Open calendar', exact: true }).click()
     const calendar = page.getByRole('dialog', { name: 'Calendar', exact: true })
@@ -111,8 +117,13 @@ try {
     }
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1440, height: 900 })
-    await actions.click()
-    await page.getByRole('button', { name: 'Backup', exact: true }).click()
+    if (process.env.TABDECK_LEGACY_MENU) {
+      await actions.click()
+      await page.getByRole('button', { name: 'Backup', exact: true }).click()
+    } else {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Backup', exact: true }).click()
+    }
     await page.getByRole('button', { name: 'Restore Top Deck', exact: true }).click()
     await page.getByLabel('Top Deck backup file').waitFor()
     await page.screenshot({ path: join(out, 'backup.png') })

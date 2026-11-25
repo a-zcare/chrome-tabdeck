@@ -28,7 +28,7 @@ type Props = {
   bookmarks: { title: string; url: string }[];
   openTile: (t: Tile) => void;
   bookmarksAvailable: boolean;
-  openSettings: () => void;
+  openCalendar: () => void;
   openNote: (n: Note) => void;
   newNote?: (title: string) => void;
   openEvent: (e: Entry) => void;
@@ -53,7 +53,7 @@ export function Search({
   day,
   bookmarks,
   bookmarksAvailable,
-  openSettings,
+  openCalendar,
   openTile,
   openNote,
   newNote,
@@ -510,8 +510,8 @@ export function Search({
                     "Google Calendar is not connected. Local birthdays, holidays and imported calendars remain searchable.",
                     "Google Календарь не подключён. Локальные дни рождения, праздники и импортированные календари доступны.",
                   )}{" "}
-                  <button onClick={openSettings}>
-                    {t("Calendar settings", "Настройки календаря")}
+                  <button onClick={openCalendar}>
+                    {t("Open calendar", "Открыть календарь")}
                   </button>
                 </p>
               )}

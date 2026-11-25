@@ -78,7 +78,8 @@ async function openSettings() {
 }
 
 async function openBackup(action: 'Export Top Deck' | 'Restore Top Deck') {
-  await menuAction('Backup')
+  await openSettings()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Backup', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
   await settings.getByRole('button', { name: action, exact: true }).click()
   await expect(page.getByRole('dialog', { name: action, exact: true })).toBeVisible()
@@ -157,8 +158,8 @@ test('new tab override, offline gallery and Chrome bookmarks', async () => {
 test('notes, independent panels, user images, backups and browser restart/update', async () => {
   const setup = page.getByRole('button', { name: 'Skip setup' })
   if (await setup.isVisible().catch(() => false)) await setup.click()
-  await menuAction('Edit tiles')
-  await menuAction('Show panel · Notes')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
+  await page.getByRole('switch', { name: 'Notes · Visible' }).click()
   await page.getByRole('button', { name: 'New note', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Research')
   await page
@@ -180,7 +181,7 @@ test('notes, independent panels, user images, backups and browser restart/update
   )
   await menuAction('Show panels')
   await expect(page.getByRole('complementary', { name: 'Notes' })).toBeVisible()
-  await menuAction('Show panel · Calendar')
+  await page.getByRole('switch', { name: 'Calendar · Visible' }).click()
   await expect(page.getByRole('complementary', { name: 'Calendar' })).toBeVisible()
   await page.getByRole('button', { name: '+ Tile' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Offline image')
@@ -279,7 +280,7 @@ test('screenshots from release build', async () => {
       path: 'docs/workspace.png',
       animations: 'disabled',
     })
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await page.getByRole('button', { name: 'GitHub', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   if (process.env.TABDECK_SCREENSHOTS)
@@ -388,7 +389,7 @@ test('live holiday responses for Latvia and Estonia appear together offline', as
 })
 
 test('editor cancellation, group movement and localized keyboard commands', async () => {
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await page.getByRole('button', { name: 'Add group' }).click()
   await page.getByLabel('Name', { exact: true }).fill('New group')
   await page.getByRole('button', { name: 'Save group' }).click()
@@ -463,7 +464,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
       /appearance-editor|\/catalog\//.test(name),
     ),
   ).toBe(false)
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   const actions = () => page.getByLabel('Tile actions · GitHub', { exact: true })
   await actions().click()
   await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
@@ -627,7 +628,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     )
     .toBeGreaterThan(0)
   await page.setViewportSize({ width: 390, height: 790 })
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await actions().click()
   await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
   const narrow = page.getByRole('dialog', { name: 'Tile appearance' })
@@ -731,7 +732,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
     'catalog/brand-github.svg',
   )
   await dialog.getByRole('button', { name: 'Save site' }).click()
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   const tile = page
     .locator('.workspace > .tile-wrap')
     .getByRole('button', { name: 'GitHub', exact: true })
@@ -934,7 +935,7 @@ test('settings open directly, close by keyboard, and remember English or Russian
 })
 
 test('bulk tile preview preserves identity and can be undone',async()=>{
-  await page.getByRole('button',{name:'Skip setup'}).click();await menuAction('Edit tiles');await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
+  await page.getByRole('button',{name:'Skip setup'}).click();await page.getByRole('switch', { name: 'Edit workspace' }).click();await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
   await page.getByRole('button',{name:'Save edits'}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return p.tiles.find((x:any)=>x.title==='GitHub').style.fill})).toBe('#315b72');const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).last().click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
 })
 
@@ -1029,8 +1030,8 @@ test('uniform tile sizing temporarily overrides and restores individual sizing',
 
 test('notes stay readable with Edit off and can be created, edited and pinned in Edit', async () => {
   await page.getByRole('button', { name: 'Skip setup' }).click()
-  await menuAction('Edit tiles')
-  await menuAction('Show panel · Notes')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
+  await page.getByRole('switch', { name: 'Notes · Visible' }).click()
   const notes = page.getByRole('complementary', { name: 'Notes' })
   await notes.getByRole('button', { name: 'New note' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Field journal')
@@ -1058,7 +1059,7 @@ test('notes stay readable with Edit off and can be created, edited and pinned in
   await expect(reader).toContainText('An old observation')
   await expect(reader.getByRole('button', { name: 'Edit note' })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await preview.click()
   await reader.getByRole('button', { name: 'Edit note' }).click()
   await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Updated observation')
@@ -1067,7 +1068,7 @@ test('notes stay readable with Edit off and can be created, edited and pinned in
   await preview.click()
   await expect(reader).toContainText('Updated observation')
   await page.keyboard.press('Escape')
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await notes.getByRole('button', { name: 'Edit note · Field journal' }).click()
   await page.getByRole('button', { name: 'Delete note' }).click()
   await page.getByRole('button', { name: 'Save edits' }).click()
@@ -1114,7 +1115,7 @@ test('notes show site and fallback icons and keep group choice per profile acros
   if (process.env.TABDECK_NOTES_SCREENSHOTS) {
     await notes().screenshot({ path: 'docs/top-deck/notes-reading.png' })
   }
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   const filter = () => page.getByLabel('Notes group', { exact: true })
   await expect(filter()).toHaveValue('')
   await filter().press('ArrowDown')
@@ -1138,7 +1139,7 @@ test('notes show site and fallback icons and keep group choice per profile acros
   await launch()
   await expect(notes().getByRole('button', { name: 'Group memo', exact: true })).toBeVisible()
   await expect(notes().getByRole('button', { name: 'Loose note', exact: true })).toHaveCount(0)
-  await menuAction('Edit tiles')
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await expect(filter()).toHaveValue('research')
   const researchActions = page.getByLabel('Group actions · Research', { exact: true })
   await researchActions.click()
@@ -1307,6 +1308,7 @@ test('Google Calendar recovers from a stale token and explains a failed calendar
     const manifest = chrome.runtime.getManifest
     chrome.runtime.getManifest = () => ({ ...manifest(), oauth2: { client_id: 'synthetic', scopes: [] } })
     chrome.permissions.request = async () => true
+    chrome.permissions.contains = async () => true
     let sequence = 0
     Object.defineProperty(chrome, 'identity', { configurable: true, value: {
       getAuthToken: async () => ({ token: 'fixture-' + ++sequence }),
@@ -1321,4 +1323,86 @@ test('Google Calendar recovers from a stale token and explains a failed calendar
   await expect(page.getByText('Connected', { exact: true })).toBeVisible()
   await expect(page.getByText('Mock calendar', { exact: true })).toBeVisible()
   expect(authorization).toEqual(['Bearer fixture-1', 'Bearer fixture-2', 'Bearer fixture-3'])
+  await page.keyboard.press('Escape')
+  let eventRequests = 0
+  await page.route('https://www.googleapis.com/calendar/v3/calendars/primary/events*', async (route) => {
+    await route.fulfill({
+      status: ++eventRequests === 1 ? 403 : 200,
+      json: { items: [{ id: 'reconnected', summary: 'Recovered event', start: { date: '2026-12-25' } }] },
+    })
+  })
+  await menuAction('Open calendar')
+  const calendar = page.getByRole('dialog', { name: 'Calendar', exact: true })
+  await calendar.getByLabel('Calendar date').fill('2026-12-25')
+  await calendar.getByLabel('View', { exact: true }).selectOption('day')
+  await calendar.getByRole('button', { name: 'Refresh Google' }).click()
+  await expect(calendar.getByRole('alert')).toContainText('Could not load events.')
+  await calendar.getByRole('button', { name: 'Reconnect Google' }).click()
+  await expect(calendar.locator('.agenda')).toContainText('Recovered event')
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0)
+
+})
+
+test('one header settings button in Browse and Edit, across widths and languages', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  for (const scenario of [
+    { width: 1440, language: 'en', settings: 'Settings', edit: 'Edit workspace', menu: 'Workspace actions', layout: 'Tiles & grid', cancel: 'Cancel edits', discard: 'Discard edits' },
+    { width: 1024, language: 'en', settings: 'Settings', edit: 'Edit workspace', menu: 'Workspace actions', layout: 'Tiles & grid', cancel: 'Cancel edits', discard: 'Discard edits' },
+    { width: 420, language: 'ru', settings: 'Настройки', edit: 'Редактирование', menu: 'Действия рабочего пространства', layout: 'Плитки и сетка', cancel: 'Отменить правки', discard: 'Отменить правки' },
+  ]) {
+    await page.setViewportSize({ width: scenario.width, height: 900 })
+    await page.evaluate(async (language) => {
+      const { deck } = await chrome.storage.local.get('deck') as any
+      deck.preferences.language = language
+      deck.preferences.textSize = language === 'ru' ? 'xlarge' : 'normal'
+      const profile = deck.profiles.find((entry: any) => entry.id === deck.active)
+      profile.theme.mode = language === 'ru' ? 'paper' : 'graphite'
+      for (const panel of profile.panels) panel.visible = true
+      profile.bookmarksCollapsed = true
+      profile.calendarCollapsed = true
+      await chrome.storage.local.set({ deck })
+    }, scenario.language)
+    await page.reload()
+    const gear = page.getByRole('button', { name: scenario.settings, exact: true })
+    const edit = page.getByRole('switch', { name: scenario.edit })
+    const menu = page.getByRole('button', { name: scenario.menu, exact: true })
+    for (const editing of [false, true]) {
+      if (editing) { await edit.click(); await expect(edit).toBeChecked() }
+      await expect(gear).toHaveCount(1)
+      await expect(page.locator('header').getByRole('button', { name: scenario.settings, exact: true })).toBeVisible()
+      await menu.click()
+      await expect(page.getByRole('group', { name: scenario.menu })).toBeVisible()
+      await expect(gear).toHaveCount(1)
+      await expect(page.getByRole('group', { name: scenario.menu }).getByRole('button', { name: /Backup|Резервная копия|Settings|Настройки/ })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeFocused()
+      await gear.click()
+      const settings = page.getByRole('dialog', { name: scenario.settings, exact: true })
+      await expect(settings.getByRole('heading', { name: scenario.layout, exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(settings).toHaveCount(0)
+      await expect(gear).toBeFocused()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+    await page.getByRole('button', { name: scenario.cancel, exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: scenario.discard, exact: true }).click()
+    await expect(edit).not.toBeChecked()
+    for (const name of scenario.language === 'ru' ? ['Закладки', 'Календарь'] : ['Bookmarks', 'Calendar']) {
+      const trigger = page.locator('header').getByRole('button', { name, exact: true })
+      await trigger.click()
+      if (scenario.width < 720) {
+        await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(trigger).toBeFocused()
+      } else {
+        const panel = page.getByRole('complementary', { name, exact: true })
+        await expect(panel).toBeVisible()
+        await trigger.click()
+        await expect(panel).toBeFocused()
+        await panel.getByRole('button', { name: 'Close panel', exact: true }).click()
+        await expect(panel).toHaveCount(0)
+        await expect(trigger).toBeFocused()
+      }
+    }
+  }
 })

@@ -112,7 +112,6 @@ export function CalendarView({
   deck,
   data,
   update,
-  configure,
 }: {
   day: string
   initial?: string
@@ -120,7 +119,6 @@ export function CalendarView({
   deck: Deck
   data: Data
   update: Update
-  configure: () => void
 }) {
   const t = useText()
   const [date, setDate] = useState(
@@ -128,7 +126,7 @@ export function CalendarView({
   )
   const [view, setView] = useState(forceDay ? 'day' : deck.preferences.view)
   const [working, setWorking] = useState(false)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<{ message: string; reconnect: boolean }>()
   const range = viewRange(date, view, deck.preferences.monday)
   const entries = calendarEntries(deck, data, range)
   const calendarStart =
@@ -148,13 +146,17 @@ export function CalendarView({
     data.google.zone === deck.preferences.zone
       ? data.google.coverage
       : undefined
-  const refresh = async () => {
+  const refresh = async (reconnect = false) => {
     setWorking(true)
     setError(undefined)
     try {
+      if (reconnect) await connectGoogle()
       await refreshGoogle(range, deck.preferences.zone)
     } catch (e) {
-      setError(googleMessage(e, t))
+      setError({
+        message: googleMessage(e, t),
+        reconnect: Boolean(globalThis.chrome?.runtime?.getManifest?.().oauth2),
+      })
     } finally {
       setWorking(false)
     }
@@ -207,8 +209,9 @@ export function CalendarView({
           </button>
         )}
       </div>
-      {error && <div className="notice calendar-error" role="alert">{error}
-        <button onClick={configure}>{t('Google settings', 'Настройки Google')}</button>
+      {error && <div className="notice calendar-error" role="alert">
+        <span>{error.message}</span>
+        {error.reconnect && <button disabled={working} onClick={() => void refresh(true)}>{t('Reconnect Google', 'Подключить Google снова')}</button>}
       </div>}
       {cache && <p className="muted">{t('Cached Google coverage', 'Кэш Google')} · {cache.from} → {cache.to}</p>}
       <LocalCalendarActions date={date} deck={deck} update={update} />

@@ -132,17 +132,19 @@ export function Bookmarks({
     )
   if (!data.allowed)
     return (
-      <button
-        onClick={() => void chrome.permissions.request(permission).catch(fail)}
-      >
-        {t('Allow Chrome bookmarks', 'Разрешить доступ к закладкам Chrome')}
-      </button>
+      <div className="panel-empty">
+        <p>{t('Allow access to browse your Chrome bookmark folders here.', 'Разрешите доступ, чтобы открывать здесь папки закладок Chrome.')}</p>
+        <button onClick={() => void chrome.permissions.request(permission).catch(fail)}>
+          {t('Allow Chrome bookmarks', 'Разрешить доступ к закладкам Chrome')}
+        </button>
+      </div>
     )
   return (
     <div className="stack">
       <input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        aria-label={t('Search bookmarks', 'Поиск закладок')}
         placeholder={t('Search bookmarks', 'Поиск закладок')}
       />
       {editing && <Check
@@ -151,7 +153,9 @@ export function Bookmarks({
         label={t('Selected folders only', 'Только выбранные папки')}
       />}
       {query || (editing && pinned)
-        ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
+        ? list.length
+          ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
+          : <p className="panel-empty muted" role="status">{t('No bookmarks match.', 'Подходящих закладок нет.')}</p>
         : branch(visibleTree)}
     </div>
   )
