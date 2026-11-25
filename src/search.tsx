@@ -250,7 +250,7 @@ export function Search({
     function dateQuery() {
       return !!parsed.range;
     }
-    if (newNote && needle && !parsed.range)
+    if (newNote && needle && !parsed.range && show("notes"))
       results.push({
         type: 'notes',
         label: t("New note", "Новая заметка") + " · " + parsed.text,
@@ -307,6 +307,10 @@ export function Search({
         : "—";
   const sourceNames = (list: SearchSource[]) =>
     list.map((s) => t(...labels[s])).join(", ");
+  const calendarSources: SearchSource[] = ["events", "birthdays", "holidays"];
+  const miniScope = !selectedSources?.length ? ""
+    : selectedSources.every((source) => calendarSources.includes(source)) ? "calendar"
+    : selectedSources.length === 1 && selectedSources[0] !== "commands" ? selectedSources[0] : "saved";
   return (
     <div
       className={`search ${className ?? ''} ${deck.preferences.advancedSearch ? '' : 'mini-search'}`}
@@ -367,27 +371,28 @@ export function Search({
         <div className="search-pop">
           {!command && (
             <>
-              <div className="search-scope">
-                
-                <button
-                  aria-pressed={selectedSources === null}
-                  onClick={() => setSelectedSources(null)}
-                >
-                  {t("All", "Всё")}
-                </button>
-                <button
-                  aria-expanded={sourceMenu}
-                  onClick={() => setSourceMenu((v) => !v)}
-                >
-                  {deck.preferences.advancedSearch ? t("Choose sources", "Выбрать источники") : t("Source", "Источник")} ▾
-                </button>
-                {deck.preferences.advancedSearch && selectedSources && (
-                  <button onClick={() => setSelectedSources(null)}>
-                    {t("Reset filters", "Сбросить фильтры")} ×
+              {deck.preferences.advancedSearch ? (
+                <div className="search-scope">
+                  <button aria-expanded={sourceMenu} onClick={() => setSourceMenu((open) => !open)}>
+                    {t("Choose sources", "Выбрать источники")} ▾
                   </button>
-                )}
-              </div>
-              {!deck.preferences.advancedSearch && sourceMenu && <select aria-label={t("Search source", "Источник поиска")} value={selectedSources?.[0] ?? ""} onChange={(event) => setSelectedSources(event.target.value ? [event.target.value as SearchSource] : null)}><option value="">{t("All", "Всё")}</option>{(["tiles","bookmarks","notes","events","birthdays","holidays"] as SearchSource[]).map((source) => <option key={source} value={source}>{t(...labels[source])}</option>)}</select>}
+                  {selectedSources && <button onClick={() => setSelectedSources(null)}>
+                    {t("Reset filters", "Сбросить фильтры")} ×
+                  </button>}
+                </div>
+              ) : (
+                <select className="mini-search-scope" aria-label={t("Search source", "Источник поиска")}
+                  value={miniScope}
+                  onChange={(event) => {
+                    const source = event.target.value
+                    setSelectedSources(source === "calendar" ? calendarSources : source ? [source as SearchSource] : null)
+                  }}>
+                  <option value="">{t("All", "Всё")}</option>
+                  {(["tiles", "bookmarks", "notes"] as const).map((source) => <option key={source} value={source}>{t(...labels[source])}</option>)}
+                  <option value="calendar">{t("Calendar", "Календарь")}</option>
+                  {miniScope === "saved" && <option value="saved">{t("Saved sources", "Сохранённые источники")}</option>}
+                </select>
+              )}
               {deck.preferences.advancedSearch && sourceMenu && (
                 <div className="filters source-options">
                   {(

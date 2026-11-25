@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const out = resolve('docs/top-deck')
+const out = resolve(process.env.TABDECK_SCREENSHOT_DIR ?? 'docs/top-deck')
 await mkdir(out, { recursive: true })
 const root = join(tmpdir(), 'top-deck-visual-' + Date.now())
 const ext = join(root, 'extension')
@@ -16,6 +16,7 @@ await writeFile(manifestPath, JSON.stringify(manifest))
 const context = await chromium.launchPersistentContext(join(root, 'profile'), {
   executablePath: process.env.TABDECK_CHROME,
   headless: true,
+  channel: "chromium",
   viewport: { width: 1440, height: 900 },
   args: ['--no-sandbox', '--disable-extensions-except=' + ext, '--load-extension=' + ext],
 })
@@ -59,12 +60,16 @@ try {
     p.panels.find((panel) => panel.id === 'bookmarks').visible = true
     p.panels.find((panel) => panel.id === 'calendar').visible = true
     p.calendarUnderBookmarks = true
+    p.calendarCollapsed = false
+    p.calendarMode = 'month'
+    p.bookmarksCollapsed = false
     deck.preferences.language = 'en'
     await chrome.storage.local.set({ deck, onboarding: false })
   }, folder)
   await page.reload()
   await page.waitForSelector('.workspace .tile')
   await page.screenshot({ path: join(out, 'compact.png'), fullPage: true })
+  await page.locator('.topdeck-rail').screenshot({ path: join(out, 'calendar-under-bookmarks.png') })
   await page.screenshot({ path: join(out, 'compact-1440.png'), fullPage: true })
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.screenshot({ path: join(out, 'compact-1024.png'), fullPage: true })
@@ -94,23 +99,28 @@ try {
   await page.getByRole('button', { name: 'Profiles', exact: true }).click()
   await page.getByRole('heading', { name: 'Profiles' }).waitFor()
   await page.screenshot({ path: join(out, 'settings-profiles.png') })
-  await page.getByRole('button', { name: 'Tiles & grid', exact: true }).click()
+  await page.getByRole('button', { name: 'Layout', exact: true }).click()
   await page.getByRole('heading', { name: 'Tiles & grid' }).waitFor()
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.screenshot({ path: join(out, 'settings-layout-1024.png') })
   await page.setViewportSize({ width: 420, height: 860 })
   await page.screenshot({ path: join(out, 'settings-layout-420.png') })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.getByRole('button', { name: 'Themes', exact: true }).click()
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click()
   await page.getByRole('heading', { name: 'Themes' }).waitFor()
   await page.screenshot({ path: join(out, 'settings-themes-graphite.png') })
   await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await page.screenshot({ path: join(out, 'settings-themes-paper.png') })
-  await page.getByRole('button', { name: 'General', exact: true }).click()
+  await page.getByRole('button', { name: 'Custom', exact: true }).click()
+  await page.getByLabel('Background').fill('#172638')
+  await page.getByLabel('Text', { exact: true }).fill('#f0f5fc')
+  await page.getByLabel('Accent').fill('#76dfc0')
+  await page.screenshot({ path: join(out, 'custom-theme.png') })
+  await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await page.getByLabel('Text size').selectOption('xlarge')
   await page.getByLabel('Language').selectOption('ru')
-  await page.getByRole('button', { name: 'Общие', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Плитки и сетка', exact: true }).click()
+  await page.getByRole('button', { name: 'Оформление', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Раскладка', exact: true }).click()
   await page.screenshot({ path: join(out, 'settings-layout-ru.png') })
   await page.setViewportSize({ width: 420, height: 860 })
   await page.screenshot({ path: join(out, 'settings-narrow-ru.png') })
