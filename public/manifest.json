@@ -4,7 +4,7 @@
     "keyword": "td"
   },
   "name": "Top Deck",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Custom Chrome new tab with visual bookmarks, notes, unified search, and Google Calendar.",
   "minimum_chrome_version": "116",
   "permissions": [

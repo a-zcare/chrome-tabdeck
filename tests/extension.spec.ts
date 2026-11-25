@@ -77,6 +77,16 @@ async function openSettings() {
   await expect(page.getByRole('heading', { name: 'Tiles & grid', exact: true })).toBeVisible()
 }
 
+async function openBackup(action: 'Export Top Deck' | 'Restore Top Deck') {
+  await menuAction('Backup')
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await settings.getByRole('button', { name: action, exact: true }).click()
+  await expect(page.getByRole('dialog', { name: action, exact: true })).toBeVisible()
+}
+async function closeBackup() {
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+}
+
 test('settings preview, cancel, profile isolation, text scale and language persistence', async () => {
   const setup = page.getByRole('button', { name: 'Skip setup' })
   await expect.poll(async () => page.evaluate(async () => Boolean((await chrome.storage.local.get('deck')).deck))).toBe(true)
@@ -191,9 +201,7 @@ test('notes, independent panels, user images, backups and browser restart/update
     page.getByRole('button', { name: 'Offline image', exact: true }),
   ).toBeVisible()
   await rm(upload)
-  const openTransfer = () =>
-    menuAction('Import & backup')
-  await openTransfer()
+  await openBackup('Export Top Deck')
   await page.getByLabel('Include notes').check()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download backup ZIP' }).click()
@@ -204,34 +212,23 @@ test('notes, independent panels, user images, backups and browser restart/update
       name.startsWith('images/'),
     ),
   ).toBe(true)
-  const templateDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export appearance template' }).click()
-  const templatePath = join(root, 'template.json')
-  await (await templateDownload).saveAs(templatePath)
-  const template = await readFile(templatePath, 'utf8')
-  for (const value of [
-    'example.org',
-    'Research',
-    'Offline image',
-    'github.webp',
-    'token',
-  ])
-    expect(template).not.toContain(value)
-  await page.getByLabel('Backup or nightTab file').setInputFiles({
+  await closeBackup()
+  await openBackup('Restore Top Deck')
+  await page.getByLabel('Top Deck backup file').setInputFiles({
     name: 'corrupt.zip',
     mimeType: 'application/zip',
     buffer: Buffer.from('invalid'),
   })
-  await expect(page.getByRole('alert')).toContainText('Transfer failed')
+  await expect(page.getByRole('alert')).toContainText('Choose an intact Top Deck or TabDeck backup ZIP')
   await expect(
     page.getByRole('button', { name: 'Restore and replace workspace' }),
   ).toHaveCount(0)
-  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await page.getByLabel('Top Deck backup file').setInputFiles(path)
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.locator('section[role="status"]')).toContainText('Imported')
-  await page.getByRole('button',{name:'Close import summary'}).click()
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Workspace restored')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
   await expect(
     page.getByRole('button', { name: 'Offline image', exact: true }),
   ).toBeVisible()
@@ -239,11 +236,11 @@ test('notes, independent panels, user images, backups and browser restart/update
   await rm(join(root,'restore-profile'),{recursive:true,force:true})
   await launch('restore-profile')
   await page.getByRole('button',{name:'Skip setup'}).click()
-  await menuAction('Import & backup')
-  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await openBackup('Restore Top Deck')
+  await page.getByLabel('Top Deck backup file').setInputFiles(path)
   await page.getByRole('button',{name:'Restore and replace workspace'}).click()
-  await expect(page.locator('section[role="status"]')).toContainText('Imported')
-  await page.getByRole('button',{name:'Close import summary'}).click()
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Workspace restored')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('button',{name:'Offline image',exact:true})).toBeVisible()
   await expect(page.getByRole('complementary',{name:'Notes'})).toContainText('Research')
   await context.setOffline(true)
@@ -328,30 +325,30 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
     page.getByRole('option', { name: /Bookmark from Chrome/ }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
-  await menuAction('Import & backup')
-  await page.getByLabel('Import source').selectOption('Chrome')
-  await page.getByRole('button', { name: 'Read Chrome folders' }).click()
-  await page.getByLabel('TabDeck fixture folder').check()
-  await page.getByRole('button', { name: 'Preview selected folders' }).click()
-  await page.getByRole('button', { name: 'Merge into current profile' }).click()
-  await expect(page.getByRole('status')).toContainText('Imported: 1')
-  await page.getByRole('button',{name:'Close import summary'}).click()
-  await expect(
-    page.getByRole('button', { name: 'Bookmark from Chrome', exact: true }),
-  ).toBeVisible()
+  await bookmarks.getByPlaceholder('Search bookmarks').fill('')
+  const other = bookmarks.getByRole('button', { name: 'Other bookmarks' })
+  if (await other.count() && await other.getAttribute('aria-expanded') === 'false') await other.click()
+  const folder = bookmarks.getByRole('button', { name: 'TabDeck fixture folder' })
+  await folder.click()
+  const link = bookmarks.getByRole('link', { name: 'Bookmark from Chrome' })
+  await expect(link).toBeVisible()
+  await context.route('https://example.net/tabdeck-fixture', (route) => route.fulfill({ body: 'Bookmark opened' }))
+  const popup = context.waitForEvent('page')
+  await link.click()
+  const opened = await popup
+  await expect(opened.getByText('Bookmark opened')).toBeVisible()
+  await opened.close()
+  await folder.click()
+  await expect(bookmarks.getByRole('link', { name: 'Bookmark from Chrome' })).toHaveCount(0)
   expect(
     await worker.evaluate(
       async (id) => (await chrome.bookmarks.getChildren(id)).length,
       folderId,
     ),
   ).toBe(1)
+  await folder.click()
   await worker.evaluate((id) => chrome.bookmarks.removeTree(id), folderId)
-  await expect(
-    bookmarks.getByRole('link', { name: 'Bookmark from Chrome' }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Bookmark from Chrome', exact: true }),
-  ).toBeVisible()
+  await expect(bookmarks.getByRole('link', { name: 'Bookmark from Chrome' })).toHaveCount(0)
 })
 test('live holiday responses for Latvia and Estonia appear together offline', async () => {
   test.skip(!process.env.TABDECK_LIVE_HOLIDAYS, 'External smoke test')
@@ -390,66 +387,6 @@ test('live holiday responses for Latvia and Estonia appear together offline', as
   )
 })
 
-test('nightTab import preview, replacement and recovery with a fixture', async () => {
-  const legacy = {
-    nightTab: true,
-    bookmark: [
-      {
-        name: { text: 'Demo group' },
-        items: [
-          {
-            url: 'https://example.com/tabdeck',
-            display: {
-              name: { text: 'Imported link', show: false },
-              visual: {
-                image: {
-                  url: 'https://a-zcare.github.io/browser-bookmarks/github.png',
-                },
-              },
-            },
-          },
-          {
-            url: 'https://example.net/',
-            background: {
-              show: true,
-              image: { url: 'https://example.net/photo.png' },
-            },
-          },
-        ],
-      },
-    ],
-  }
-  const open = () =>
-    menuAction('Import & backup')
-  await open()
-  await page.getByLabel('Backup or nightTab file').setInputFiles({
-    name: 'nightTab.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(legacy)),
-  })
-  await expect(page.getByText('Manual fixes: 1')).toBeVisible()
-  await expect(
-    page
-      .getByRole('dialog')
-      .getByText('Imported link · https://example.com/tabdeck'),
-  ).toBeVisible()
-  await page.getByRole('button', { name: 'Replace tiles and groups' }).click()
-  await expect(page.getByRole('status')).toContainText('Imported: 2')
-  await expect(page.getByRole('status')).toContainText('Skipped: 0')
-  await expect(
-    page.getByRole('button', { name: 'GitHub', exact: true }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Imported link' }).locator('img'),
-  ).toHaveAttribute('src', 'gallery/github.webp')
-  await page.getByRole('button',{name:'Undo import'}).click()
-  await expect(page.getByRole('heading',{name:'Import undone'})).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'GitHub', exact: true }),
-  ).toBeVisible()
-  await expect(page.getByRole('button',{name:'Imported link',exact:true})).toHaveCount(0)
-  await page.getByRole('button',{name:'Close import summary'}).click()
-})
 test('editor cancellation, group movement and localized keyboard commands', async () => {
   await menuAction('Edit tiles')
   await page.getByRole('button', { name: 'Add group' }).click()
@@ -655,40 +592,28 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     return deck.profiles[0].tiles.find((tile) => tile.title === 'GitHub')
   })
   expect(saved?.url).toBe('https://github.com')
-  await menuAction('Import & backup')
+  await openBackup('Export Top Deck')
   const backupDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download backup ZIP' }).click()
   const path = join(root, 'layered.zip')
   await (await backupDownload).saveAs(path)
-  const templateDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export appearance template' }).click()
-  const templatePath = join(root, 'appearance-template.json')
-  await (await templateDownload).saveAs(templatePath)
-  const template = await readFile(templatePath, 'utf8')
-  for (const personal of [
-    'private-test',
-    'Personal preset title',
-    '"local"',
-    '"Work"',
-    'https://github.com',
-  ])
-    expect(template).not.toContain(personal)
-  expect(template).toContain('tilePresets')
-  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await closeBackup()
+  await openBackup('Restore Top Deck')
+  await page.getByLabel('Top Deck backup file').setInputFiles(path)
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('status')).toContainText('Imported')
-  await page.getByRole('button',{name:'Close import summary'}).click()
+  await expect(page.getByRole('status')).toContainText('Workspace restored')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
   await context.close()
   await launch('restore-to-fresh-profile')
-  await menuAction('Import & backup')
-  await page.getByLabel('Backup or nightTab file').setInputFiles(path)
+  await openBackup('Restore Top Deck')
+  await page.getByLabel('Top Deck backup file').setInputFiles(path)
   await page
     .getByRole('button', { name: 'Restore and replace workspace' })
     .click()
-  await expect(page.getByRole('status')).toContainText('Imported')
-  await page.getByRole('button',{name:'Close import summary'}).click()
+  await expect(page.getByRole('status')).toContainText('Workspace restored')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
   await context.close()
   await launch('restore-to-fresh-profile')
   await context.setOffline(true)
@@ -761,11 +686,11 @@ test('1.3.1 full archive restores profiles, notes, styling and local pictures in
   await rm(join(root,'restore-profile'),{recursive:true,force:true})
   await launch('restore-profile')
   if (await page.getByRole('button',{name:'Skip setup'}).isVisible().catch(()=>false)) await page.getByRole('button',{name:'Skip setup'}).click()
-  await menuAction('Import & backup')
-  await page.getByLabel('Backup or nightTab file').setInputFiles(backupPath)
+  await openBackup('Restore Top Deck')
+  await page.getByLabel('Top Deck backup file').setInputFiles(backupPath)
   await page.getByRole('button',{name:'Restore and replace workspace'}).click()
-  await expect(page.getByRole('status')).toContainText('Imported')
-  await page.getByRole('button',{name:'Close import summary'}).click()
+  await expect(page.getByRole('status')).toContainText('Workspace restored')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
   const preserved=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const work=(deck as any).profiles.find((p:any)=>p.id==='work');const study=(deck as any).profiles.find((p:any)=>p.id==='study');return {title:work.tiles.find((t:any)=>t.id==='upgrade-image')?.title,group:work.groups.find((g:any)=>g.id==='upgrade-group')?.name,layout:work.layout,compact:work.compact,theme:work.theme.mode,study:study.theme.bg,note:(deck as any).notes.find((n:any)=>n.id==='upgrade-note')?.body}})
   expect(preserved).toEqual({title:'Upgrade image',group:'Upgrade Group',layout:'grid',compact:'list',theme:'light',study:'#17324d',note:'Must survive archive migration'})
   await expect(page.getByRole('heading',{name:'Upgrade Group'})).toBeVisible()
@@ -784,12 +709,12 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
     page.getByRole('heading', { name: 'Get started with Top Deck' }),
   ).toBeVisible()
   for (const name of [
-    'Move from another extension',
-    'Import browser bookmarks',
     'Restore Top Deck',
     'Start with a ready layout',
   ])
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['Move from another extension', 'Import browser bookmarks'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   if (process.env.TABDECK_WORKFLOW_SCREENSHOTS)
     await page.screenshot({
       path: 'docs/first-run.png',
@@ -846,87 +771,6 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
   await expect(search).toBeFocused()
   await page.keyboard.press('Alt+1')
   await expect(search).toBeFocused()
-})
-
-test('unified import handles nested HTML, manual CSV mapping, repeated imports and recovery', async () => {
-  const open = () =>
-    menuAction('Import & backup')
-  const file = () => page.getByLabel('Backup or nightTab file')
-  await open()
-  await file().setInputFiles({
-    name: 'bookmarks.html',
-    mimeType: 'text/html',
-    buffer: Buffer.from(
-      '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><H3>Parent</H3><DL><DT><H3>Child</H3><DL><DT><A HREF="https://fixture.test/a">Nested item</A></DL></DL></DL>',
-    ),
-  })
-  await expect(page.getByText(/Nested item.*Parent › Child/)).toBeVisible()
-  await page.getByRole('button', { name: 'Merge into current profile' }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Parent › Child' }),
-  ).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('Imported: 1')
-  await expect(page.getByRole('status')).toContainText('Skipped: 0')
-  await page.getByRole('button',{name:'Close import summary'}).click()
-  const csv = Buffer.from(
-    'Destino,Nombre,Carpeta,Orden\nhttps://fixture.test/a,Duplicate,Imported,2\nhttps://fixture.test/b,New entry,Imported,1',
-  )
-  const map = async () => {
-    await file().setInputFiles({
-      name: 'bookmarks.csv',
-      mimeType: 'text/csv',
-      buffer: csv,
-    })
-    for (const [field, column] of Object.entries({
-      url: 'Destino',
-      title: 'Nombre',
-      folder: 'Carpeta',
-      order: 'Orden',
-    }))
-      await page
-        .getByLabel('Map ' + field, { exact: true })
-        .selectOption(column)
-    await page.getByRole('button', { name: 'Preview mapped links' }).click()
-  }
-  await open()
-  await map()
-  await expect(page.getByText(/Duplicates: 1/)).toBeVisible()
-  if (process.env.TABDECK_WORKFLOW_SCREENSHOTS)
-    await page.screenshot({
-      path: 'docs/import-preview.png',
-      animations: 'disabled',
-    })
-  await page.getByRole('button', { name: 'Merge into current profile' }).click()
-  await expect(page.getByRole('status')).toContainText('Imported: 1')
-  await expect(page.getByRole('status')).toContainText('Skipped: 1')
-  await expect(
-    page.getByRole('button', { name: 'New entry', exact: true }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Duplicate', exact: true }),
-  ).toHaveCount(0)
-  await page.getByRole('button',{name:'Close import summary'}).click()
-  await open()
-  await map()
-  await expect(page.getByText(/Duplicates: 2/)).toBeVisible()
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
-  await open()
-  await file().setInputFiles({
-    name: 'broken.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from('url,title\n"x,y'),
-  })
-  await expect(page.getByRole('alert')).toContainText('Transfer failed')
-  await expect(
-    page.getByRole('button', { name: 'Merge into current profile' }),
-  ).toHaveCount(0)
-  await page.getByRole('button', { name: 'Restore recovery point' }).click()
-  await expect(
-    page.getByRole('button', { name: 'New entry', exact: true }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Nested item', exact: true }),
-  ).toBeVisible()
 })
 
 test('large workspace keeps off-screen artwork and the catalog unloaded', async () => {
@@ -1342,6 +1186,8 @@ test('standard ZIP explains the owner OAuth prerequisite', async () => {
   await expect(page.getByText('This build requires a Google OAuth client to connect.')).toBeVisible()
   await page.getByRole('button', { name: 'Connect Google', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Configure the OAuth client in the release manifest first.')
+  await page.getByRole('button', { name: 'Reconnect Google', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Configure the OAuth client in the release manifest first.')
 })
 
 test('mini search returns focus and Cancel edits keeps the stored workspace', async () => {
@@ -1371,4 +1217,108 @@ test('mini search returns focus and Cancel edits keeps the stored workspace', as
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'About', exact: true }).click()
   const version = await page.evaluate(() => chrome.runtime.getManifest().version)
   await expect(page.getByText('Version ' + version)).toBeVisible()
+})
+
+test('local calendar creates events offline, validates ICS, exports and restores calendar data', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await context.setOffline(true)
+  await menuAction('Open calendar')
+  const calendar = () => page.getByRole('dialog', { name: 'Calendar', exact: true })
+  await calendar().getByLabel('Calendar date').fill('2026-12-25')
+  await calendar().getByLabel('View', { exact: true }).selectOption('day')
+  await expect(calendar().getByText('Nothing scheduled')).toBeVisible()
+  await calendar().getByRole('button', { name: 'New event' }).click()
+  await calendar().getByLabel('Event title').fill('Local work session')
+  await calendar().getByRole('button', { name: 'Save event' }).click()
+  await expect(calendar().locator('.agenda')).toContainText('Local work session')
+  const importer = calendar().getByLabel('Import .ics')
+  await importer.setInputFiles({
+    name: 'invalid.ics', mimeType: 'text/calendar', buffer: Buffer.from('unrelated file'),
+  })
+  await expect(calendar().getByRole('alert')).toContainText('Could not import this calendar')
+  await importer.setInputFiles({
+    name: 'work.ics', mimeType: 'text/calendar',
+    buffer: Buffer.from([
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fixture//EN',
+      'BEGIN:VEVENT', 'UID:standup@test', 'DTSTAMP:20261201T000000Z',
+      'DTSTART:20261224T080000Z', 'DTEND:20261224T090000Z',
+      'RRULE:FREQ=DAILY;COUNT=2', 'SUMMARY:Imported standup', 'END:VEVENT',
+      'END:VCALENDAR', '',
+    ].join('\r\n')),
+  })
+  await expect(calendar().getByRole('status')).toContainText('Events imported: 1')
+  await expect(calendar().locator('.agenda')).toContainText('Imported standup')
+  await calendar().getByLabel('View', { exact: true }).selectOption('month')
+  await expect(calendar().getByRole('heading', { name: 'December 2026' })).toBeVisible()
+  await calendar().getByRole('button', { name: 'Next period' }).click()
+  await expect(calendar().getByRole('heading', { name: 'January 2027' })).toBeVisible()
+  await calendar().getByRole('button', { name: 'Previous period' }).click()
+  await expect(calendar().getByRole('heading', { name: 'December 2026' })).toBeVisible()
+  const exportDownload = page.waitForEvent('download')
+  await calendar().getByRole('button', { name: 'Export .ics' }).click()
+  const ics = join(root, 'exported.ics')
+  await (await exportDownload).saveAs(ics)
+  const exported = await readFile(ics, 'utf8')
+  expect(exported).toContain('SUMMARY:Local work session')
+  expect(exported).toContain('RRULE:FREQ=DAILY;COUNT=2')
+  await page.keyboard.press('Escape')
+  await openBackup('Export Top Deck')
+  const backupDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download backup ZIP' }).click()
+  const path = join(root, 'calendar-backup.zip')
+  await (await backupDownload).saveAs(path)
+  await context.close()
+  await launch('calendar-restore')
+  await page.getByRole('button', { name: 'Restore Top Deck' }).click()
+  const restore = page.getByRole('dialog', { name: 'Restore Top Deck', exact: true })
+  await restore.getByLabel('Top Deck backup file').setInputFiles({
+    name: 'nighttab.json', mimeType: 'application/json', buffer: Buffer.from('{"bookmark":{"items":[]}}'),
+  })
+  await expect(restore.getByRole('alert')).toContainText('Top Deck or TabDeck backup ZIP')
+  await restore.getByLabel('Top Deck backup file').setInputFiles(path)
+  await expect(restore.getByText('Local events', { exact: true })).toBeVisible()
+  await expect(restore.getByText('Calendar files', { exact: true })).toBeVisible()
+  await restore.getByRole('button', { name: 'Restore and replace workspace' }).click()
+  await expect(restore.getByRole('status')).toHaveText('Workspace restored')
+  await restore.getByRole('button', { name: 'Done' }).click()
+  await context.setOffline(true)
+  await page.setViewportSize({ width: 420, height: 860 })
+  await menuAction('Open calendar')
+  await calendar().getByLabel('Calendar date').fill('2026-12-25')
+  await calendar().getByLabel('View', { exact: true }).selectOption('day')
+  await expect(calendar().locator('.agenda')).toContainText('Local work session')
+  await expect(calendar().locator('.agenda')).toContainText('Imported standup')
+  await calendar().getByLabel('View', { exact: true }).selectOption('month')
+  await expect(calendar().getByRole('heading', { name: 'December 2026' })).toBeVisible()
+  expect(await calendar().locator('.calendar-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(7)
+  expect(await calendar().evaluate((element) => element.scrollWidth <= element.clientWidth + 2)).toBe(true)
+})
+
+test('Google Calendar recovers from a stale token and explains a failed calendar list', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  const authorization: string[] = []
+  let calls = 0
+  await page.route('https://www.googleapis.com/calendar/v3/users/me/calendarList*', async (route) => {
+    authorization.push(route.request().headers().authorization)
+    const status = ++calls === 1 ? 403 : calls === 2 ? 401 : 200
+    await route.fulfill({ status, json: { items: [{ id: 'primary', summary: 'Mock calendar' }] } })
+  })
+  await page.evaluate(() => {
+    const manifest = chrome.runtime.getManifest
+    chrome.runtime.getManifest = () => ({ ...manifest(), oauth2: { client_id: 'synthetic', scopes: [] } })
+    chrome.permissions.request = async () => true
+    let sequence = 0
+    Object.defineProperty(chrome, 'identity', { configurable: true, value: {
+      getAuthToken: async () => ({ token: 'fixture-' + ++sequence }),
+      removeCachedAuthToken: async () => {},
+    } })
+  })
+  await openSettings()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click()
+  await page.getByRole('button', { name: 'Connect Google', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load the calendar list. HTTP 403')
+  await page.getByRole('button', { name: 'Reconnect Google', exact: true }).click()
+  await expect(page.getByText('Connected', { exact: true })).toBeVisible()
+  await expect(page.getByText('Mock calendar', { exact: true })).toBeVisible()
+  expect(authorization).toEqual(['Bearer fixture-1', 'Bearer fixture-2', 'Bearer fixture-3'])
 })

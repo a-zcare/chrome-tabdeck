@@ -121,6 +121,7 @@ export function Options<T extends string>({
   )
 }
 const optionNames: Record<string, string> = {
+  day: 'Day', week: 'Week', month: 'Month',
   auto: 'Detect automatically',
   URLs: 'Pasted links',
   skip: 'Skip',

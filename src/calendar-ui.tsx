@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { LocalCalendarActions } from './calendar-local-ui'
 import {
   calendarEntries,
   connectGoogle,
+  GoogleCalendarError,
   disconnectGoogle,
-  parseICS,
   readCalendar,
   refreshGoogle,
   refreshHolidays,
@@ -16,6 +17,22 @@ import { id, type Deck, type Birthday } from './model'
 import { Check, Options, useText } from './ui'
 type Data = Awaited<ReturnType<typeof readCalendar>>
 type Update = (fn: (d: Deck) => void) => void
+function googleMessage(error: unknown, t: ReturnType<typeof useText>) {
+  if (!(error instanceof GoogleCalendarError)) return t('Google Calendar is unavailable. Try again.', 'Google Календарь недоступен. Повторите попытку.')
+  switch (error.stage) {
+    case 'configuration': return t('Configure the OAuth client in the release manifest first.', 'Сначала настройте OAuth-клиент в манифесте сборки.')
+    case 'permission': return t('Grant Chrome access to Google Calendar and reconnect.', 'Разрешите Chrome доступ к Google Календарю и подключитесь снова.')
+    case 'account': return t('Could not authorize a Google account. Sign in to Chrome and try again.', 'Не удалось авторизовать аккаунт Google. Войдите в Chrome и повторите попытку.')
+    case 'token': return t('Google authorization expired or was revoked. Reconnect your account.', 'Авторизация Google истекла или была отозвана. Подключите аккаунт снова.')
+    case 'calendars':
+    case 'events': {
+      const action = error.stage === 'calendars' ? t('Could not load the calendar list.', 'Не удалось загрузить список календарей.')
+        : t('Could not load events. Cached events remain available.', 'Не удалось загрузить события. События из кэша доступны.')
+      return error.status ? action + ' HTTP ' + error.status : action
+    }
+  }
+}
+
 export function Agenda({ entries, deck }: { entries: Entry[]; deck: Deck }) {
   const t = useText()
   const fmt = new Intl.DateTimeFormat(deck.preferences.language, {
@@ -94,14 +111,16 @@ export function CalendarView({
   forceDay,
   deck,
   data,
-  fail,
+  update,
+  configure,
 }: {
   day: string
   initial?: string
   forceDay?: boolean
   deck: Deck
   data: Data
-  fail: (e: unknown) => void
+  update: Update
+  configure: () => void
 }) {
   const t = useText()
   const [date, setDate] = useState(
@@ -109,6 +128,7 @@ export function CalendarView({
   )
   const [view, setView] = useState(forceDay ? 'day' : deck.preferences.view)
   const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string>()
   const range = viewRange(date, view, deck.preferences.monday)
   const entries = calendarEntries(deck, data, range)
   const calendarStart =
@@ -130,18 +150,29 @@ export function CalendarView({
       : undefined
   const refresh = async () => {
     setWorking(true)
+    setError(undefined)
     try {
       await refreshGoogle(range, deck.preferences.zone)
     } catch (e) {
-      fail(e)
+      setError(googleMessage(e, t))
     } finally {
       setWorking(false)
     }
   }
   const move = (sign: number) =>
     setDate(plus(sign < 0 ? range.from : range.to, sign))
+  const period = new Intl.DateTimeFormat(deck.preferences.language, {
+    ...(view === 'month' ? { month: 'long', year: 'numeric' } : { dateStyle: 'medium' }),
+    timeZone: 'UTC',
+  })
+  const heading = view === 'week'
+    ? period.formatRange(new Date(range.from + 'T12:00Z'), new Date(range.to + 'T12:00Z'))
+    : period.format(new Date(date + 'T12:00Z'))
   return (
-    <section className="stack">
+    <section className="calendar-workspace stack">
+      <header className="calendar-heading">
+        <h3>{heading}</h3><span>{deck.preferences.zone}</span>
+      </header>
       <div className="button-row calendar-nav">
         <button
           aria-label={t('Previous period', 'Предыдущий период')}
@@ -161,7 +192,7 @@ export function CalendarView({
           type="date"
           value={date}
           onChange={(e) => {
-            if (e.target.value) setDate(e.target.value)
+            if (validRange({ from: e.target.value, to: e.target.value })) setDate(e.target.value)
           }}
         />
         <Options
@@ -176,17 +207,11 @@ export function CalendarView({
           </button>
         )}
       </div>
-      <p className="muted">
-        {range.from} → {range.to} · {deck.preferences.zone}
-        {cache &&
-          ` · ${t('Cached Google coverage', 'Кэш Google')}: ${cache.from} → ${cache.to}`}
-        {data.google.updated &&
-          ' · ' +
-            new Date(data.google.updated).toLocaleString(
-              deck.preferences.language,
-              { timeZone: deck.preferences.zone },
-            )}
-      </p>
+      {error && <div className="notice calendar-error" role="alert">{error}
+        <button onClick={configure}>{t('Google settings', 'Настройки Google')}</button>
+      </div>}
+      {cache && <p className="muted">{t('Cached Google coverage', 'Кэш Google')} · {cache.from} → {cache.to}</p>}
+      <LocalCalendarActions date={date} deck={deck} update={update} />
       {view === 'day' ? (
         <Agenda deck={deck} entries={entries} />
       ) : (
@@ -208,29 +233,27 @@ export function CalendarView({
                     aria-hidden="true"
                   />
                 )
+              const events = entries.filter((entry) => overlaps(entry, { from: date, to: date }))
               return (
-                <article key={date}>
+                <article key={date} data-selected={date === day}>
                   <button
+                    aria-current={date === day ? 'date' : undefined}
+                    aria-label={period.format(new Date(date + 'T12:00Z')) + ' · ' + date + ' · ' + t('Events', 'События') + ' ' + events.length}
                     onClick={() => {
                       setDate(date)
                       setView('day')
                     }}
                   >
-                    {date.slice(5)}
+                    {Number(date.slice(-2))}
                   </button>
-                  {entries
-                    .filter((e) => overlaps(e, { from: date, to: date }))
-                    .map((e) => (
-                      <div key={e.id} className="calendar-cell-entry">
-                        {e.url ? (
-                          <a href={e.url} target="_blank" rel="noreferrer">
-                            {e.title}
-                          </a>
-                        ) : (
-                          e.title
-                        )}
-                      </div>
-                    ))}
+                  {events.length > 0 && <span className="compact-calendar-marker" aria-hidden="true">{events.length}</span>}
+                  {events.map((e) => (
+                    <div key={e.id} className="calendar-cell-entry">
+                      {e.url ? (
+                        <a href={e.url} target="_blank" rel="noreferrer">{e.title}</a>
+                      ) : e.title}
+                    </div>
+                  ))}
                 </article>
               )
             },
@@ -261,16 +284,18 @@ export function CalendarSettings({
   })
   const [busy, setBusy] = useState(false)
   const [googleError, setGoogleError] = useState<string>()
+  const [googleWorking, setGoogleWorking] = useState(false)
   const run = async (fn: () => Promise<unknown>, google = false) => {
-    if (google) setGoogleError(undefined)
+    if (google) { setGoogleError(undefined); setGoogleWorking(true) }
     setBusy(true)
     try {
       await fn()
     } catch (e) {
-      if (google) setGoogleError(e instanceof Error ? e.message : String(e))
+      if (google) setGoogleError(googleMessage(e, t))
       else fail(e)
     } finally {
       setBusy(false)
+      if (google) setGoogleWorking(false)
     }
   }
   const regions = [
@@ -304,13 +329,13 @@ export function CalendarSettings({
   return (
     <div className="stack">
       <h3>Google Calendar</h3>
-      <p role="status">{busy ? t('Working with Google Calendar…', 'Обращение к Google Календарю…')
+      <p role="status">{googleWorking ? t('Working with Google Calendar…', 'Обращение к Google Календарю…')
         : data.google.calendars.length ? t('Connected', 'Подключён')
         : globalThis.chrome?.runtime?.getManifest?.().oauth2 ? t('Not connected', 'Не подключён')
         : t('This build requires a Google OAuth client to connect.', 'Для подключения в этой сборке нужен клиент Google OAuth.')}</p>
       <div className="button-row">
         <button disabled={busy} onClick={() => void run(connectGoogle, true)}>
-          {t('Connect Google', 'Подключить Google')}
+          {data.google.calendars.length || googleError ? t('Reconnect Google', 'Подключить Google снова') : t('Connect Google', 'Подключить Google')}
         </button>
         {!!data.google.calendars.length && (
           <button disabled={busy} onClick={() => void run(disconnectGoogle, true)}>
@@ -488,41 +513,6 @@ export function CalendarSettings({
           {t('Fetch Nager.Date', 'Загрузить из Nager.Date')}
         </button>
       </div>
-      <label>
-        {t(
-          'Import holiday ICS for this range',
-          'Импорт ICS с праздниками за этот период',
-        )}
-        <input
-          type="file"
-          accept=".ics,text/calendar"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            if (file)
-              void run(async () => {
-                if (file.size > 4_000_000)
-                  throw new Error(t('File too large', 'Файл слишком большой'))
-                const entries = parseICS(
-                  await file.text(),
-                  file.name,
-                  range,
-                  pref.zone,
-                )
-                await navigator.locks.request('tabdeck-ics', async () => {
-                  const { ics } = await readCalendar()
-                  await chrome.storage.local.set({
-                    ics: [
-                      ...ics.filter((x) => x.source !== file.name),
-                      ...entries,
-                    ],
-                  })
-                })
-              })
-          }}
-        />
-      </label>
       <p className="muted">
         {t('Cached country and year coverage', 'Страны и годы в офлайн-кэше')}:{' '}
         {Object.keys(data.holidays).sort().join(', ') || '—'}

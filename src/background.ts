@@ -29,7 +29,7 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   void chrome.storage.local.get(['deck', 'omniboxSources', 'google', 'holidays', 'ics']).then(async ({ deck, omniboxSources, google, holidays, ics }) => {
     const data = deckSchema.safeParse(deck).data
     if (!data) return suggest([])
-    const configured = new Set(Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks'])
+    const configured = new Set(data.preferences.omniboxSources ?? (Array.isArray(omniboxSources) ? omniboxSources as string[] : ['tiles', 'bookmarks']))
     const restrict = parsed.sources.length ? new Set(parsed.sources) : configured
     const sourceEnabled = (source: string) => {
       const setting = source === 'birthdays' || source === 'holidays' ? 'events' : source

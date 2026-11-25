@@ -32,10 +32,11 @@ import { readDeck, watchDeck, mutateDeck, extension, recover } from './storage'
 import {
   readCalendar,
   calendarEntries,
+  overlaps,
   blankGoogle,
   type Entry,
 } from './calendar'
-import { birthdayDate, difference, localDay, plus } from './dates'
+import { birthdayDate, difference, localDay, plus, viewRange } from './dates'
 import { Lang, Modal, useText } from './ui'
 import { Settings, panelName, themeColors } from './settings'
 import { Workspace } from './workspace'
@@ -43,7 +44,7 @@ import { Bookmarks, flatten, useBookmarks } from './bookmarks'
 import { Search } from './search'
 import { Agenda, CalendarView, Today } from './calendar-ui'
 import { GroupEditor, NoteEditor, TileEditor } from './editor'
-import type { Format } from './import-source'
+import type { BackupAction } from './transfer-ui'
 import { QuickAdd, SaveTabs, TabSet } from './everyday'
 import './style.css'
 
@@ -66,7 +67,7 @@ const AppearanceEditor = lazy(() => import('./appearance-editor'))
 const Help = lazy(() => import('./help'))
 type Dialog =
   | { kind: 'settings' | 'profiles' | 'help'; initialTab?: string }
-  | { kind: 'transfer'; initial?: Format }
+  | { kind: 'transfer'; action: BackupAction }
   | { kind: 'quick'; tile: Tile }
   | { kind: 'tab-set'; group: Group }
   | { kind: 'save-tabs'; tabs: chrome.tabs.Tab[] }
@@ -126,11 +127,10 @@ function RecoveryPage() {
   return <main className="loading stack recovery"><h1>Top Deck · Recovery</h1><p>Workspace settings could not be read. Your original data has not been overwritten.</p><p>Readable tile records: {readable ?? 'checking…'}</p><div className="button-row"><button onClick={()=>location.reload()}>Retry startup</button><button onClick={()=>void download().catch((e)=>setStatus(String(e)))}>Export available data</button><button onClick={()=>void recover().then(()=>location.reload()).catch((e)=>setStatus(String(e)))}>Restore last working copy</button></div><p role="status">{status}</p></main>
 }
 type CalendarMode = 'today' | 'week' | 'month'
-function CalendarWidget({day,deck,data,mode,setMode,open,configure,editing}:{editing:boolean;day:string;deck:Deck;data:Awaited<ReturnType<typeof readCalendar>>;mode:CalendarMode;setMode:(mode:CalendarMode)=>void;open:()=>void;configure:()=>void}) {
+function CalendarWidget({day,deck,data,mode,setMode,open,configure,editing}:{editing:boolean;day:string;deck:Deck;data:Awaited<ReturnType<typeof readCalendar>>;mode:CalendarMode;setMode:(mode:CalendarMode)=>void;open:(date: string)=>void;configure:()=>void}) {
   const t=useText(); const [cursor,setCursor]=useState(day); const [selected,setSelected]=useState(day)
   useEffect(()=>{setCursor(day);setSelected(day)},[day])
-  const from=mode==='today'?cursor:mode==='week'?cursor:cursor.slice(0,7)+'-01'
-  const to=mode==='today'?cursor:mode==='week'?plus(cursor,6):`${cursor.slice(0,7)}-${new Date(Date.UTC(+cursor.slice(0,4),+cursor.slice(5,7),0)).getUTCDate()}`
+  const { from, to } = viewRange(cursor, mode === 'today' ? 'day' : mode, deck.preferences.monday)
   const entries=calendarEntries(deck,data,{from,to})
   const move = (direction: number) => {
     const next = mode === 'month'
@@ -140,9 +140,8 @@ function CalendarWidget({day,deck,data,mode,setMode,open,configure,editing}:{edi
     setSelected(next)
   }
   const monthCells=()=>{const y=+cursor.slice(0,4),m=+cursor.slice(5,7),first=new Date(Date.UTC(y,m-1,1));const offset=(first.getUTCDay()+(deck.preferences.monday?6:0))%7;const count=new Date(Date.UTC(y,m,0)).getUTCDate();return Array.from({length:Math.ceil((offset+count)/7)*7},(_,i)=>{const n=i-offset+1;return n<1||n>count?'':`${cursor.slice(0,7)}-${String(n).padStart(2,'0')}`})}
-  const marked=new Set(entries.map(entry=>entry.date))
   const fmt=(value:string,opts:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(deck.preferences.language,{timeZone:'UTC',...opts}).format(new Date(`${value}T00:00:00Z`))
-  const periodLabel = mode === 'month' ? fmt(cursor,{month:'long',year:'numeric'}) : mode === 'week' ? `${fmt(cursor,{day:'numeric',month:'short'})} – ${fmt(plus(cursor,6),{day:'numeric',month:'short',year:cursor.slice(0,4)!==plus(cursor,6).slice(0,4)?'numeric':undefined})}` : fmt(cursor,{weekday:'short',day:'numeric',month:'short'})
+  const periodLabel = mode === 'month' ? fmt(cursor,{month:'long',year:'numeric'}) : mode === 'week' ? `${fmt(from,{day:'numeric',month:'short'})} – ${fmt(to,{day:'numeric',month:'short',year:from.slice(0,4)!==to.slice(0,4)?'numeric':undefined})}` : fmt(cursor,{weekday:'short',day:'numeric',month:'short'})
   const googleReady = data.google.selected.length > 0
   const googleConnected = data.google.calendars.length > 0
   return <div className="calendar-widget">
@@ -168,10 +167,10 @@ function CalendarWidget({day,deck,data,mode,setMode,open,configure,editing}:{edi
       {editing && !googleReady && <button type="button" onClick={configure}>{googleConnected ? t('Choose calendars', 'Выбрать календари') : t('Connect', 'Подключить')}</button>}
       {googleReady && data.google.coverage && <small>{t('Cached', 'Кэш')}: {data.google.coverage.from}–{data.google.coverage.to}</small>}
     </div>
-    {mode==='month'&&<div className="mini-month" aria-label={cursor.slice(0,7)}>{Array.from({length:7},(_,i)=>{const start=deck.preferences.monday?1:0;const value=new Intl.DateTimeFormat(deck.preferences.language,{weekday:'narrow',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,start+i)));return <small key={'weekday-'+i}>{value}</small>})}{monthCells().map((date,i)=>date?<button key={date} className={`${date===selected?'selected-day':''} ${marked.has(date)?'has-event':''}`} aria-label={date} onClick={()=>setSelected(date)}>{+date.slice(-2)}</button>:<span key={'blank-'+i}/>)}</div>}
+    {mode==='month'&&<div className="mini-month" aria-label={cursor.slice(0,7)}>{Array.from({length:7},(_,i)=>{const start=deck.preferences.monday?2:1;const value=new Intl.DateTimeFormat(deck.preferences.language,{weekday:'narrow',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,start+i)));return <small key={'weekday-'+i}>{value}</small>})}{monthCells().map((date,i)=>date?<button key={date} className={`${date===selected?'selected-day':''} ${entries.some((entry) => overlaps(entry, { from: date, to: date }))?'has-event':''}`} aria-label={date} onClick={()=>setSelected(date)}>{+date.slice(-2)}</button>:<span key={'blank-'+i}/>)}</div>}
     {mode==='month'&&<small className="muted">{selected}</small>}
-    <Agenda entries={mode==='month'?entries.filter(entry=>entry.date===selected):entries} deck={deck}/>
-    <button className="calendar-expand" onClick={open}>{t('Expand calendar','Развернуть календарь')} ↗</button></div>
+    <Agenda entries={mode==='month'?entries.filter((entry) => overlaps(entry, { from: selected, to: selected })):entries} deck={deck}/>
+    <button className="calendar-expand" onClick={() => open(mode === 'month' ? selected : cursor)}>{t('Expand calendar','Развернуть календарь')} ↗</button></div>
 }
 function orderedPanels(profile: Profile) {
   const result = [...profile.panels]
@@ -609,7 +608,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           mode={profile.calendarMode}
           editing={!!draft}
           setMode={(mode) => updateProfile((p) => { p.calendarMode = mode })}
-          open={() => openCalendar()}
+          open={(date) => openCalendar(date)}
           configure={() => openSettings('calendar')}
         />
       )
@@ -892,9 +891,10 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
             <button onClick={()=>openSettings()}>{t('Settings','Настройки')}</button>
             <button onClick={()=>{if(draft){requestLeaveEditing()}else{beginEditing()}setQuickMenu(false)}}>{draft?t('Finish editing','Завершить редактирование'):t('Edit tiles','Редактировать плитки')}</button>
             <button onClick={()=>{quick();setQuickMenu(false)}}>{t('Add site','Добавить сайт')}</button>
-            <button disabled={!!draft} onClick={()=>{setDialog({kind:'transfer'});setQuickMenu(false)}}>{t('Import & backup','Импорт и копии')}</button>
+            <button disabled={!!draft} onClick={()=>{openSettings('import')}}>{t('Backup','Резервная копия')}</button>
             {extension && <button onClick={()=>{void quickSave();setQuickMenu(false)}}>{t('Save current page','Сохранить текущую страницу')}</button>}
             {extension && <button onClick={()=>{void saveOpenTabs();setQuickMenu(false)}}>{t('Save open tabs to a group','Сохранить открытые вкладки в группу')}</button>}
+            <button onClick={() => { openCalendar(); setQuickMenu(false) }}>{t('Open calendar', 'Открыть календарь')}</button>
             <button onClick={()=>{setFocus(!focus);setQuickMenu(false)}}>{focus?t('Exit focus','Выйти из фокуса'):t('Focus mode','Режим фокуса')}</button>
             <button onClick={()=>{updateProfile((p)=>{p.tilesOnly=!p.tilesOnly});setQuickMenu(false)}}>{profile.tilesOnly?t('Show panels','Показать панели'):t('Tiles only','Только плитки')}</button>
             {draft&&panels.map((key)=><button key={key} onClick={()=>{togglePanel(key);setQuickMenu(false)}}>{profile.panels.find(p=>p.id===key)?.visible?t('Hide panel','Скрыть панель'):t('Show panel','Показать панель')} · {panelName(key,t)}</button>)}
@@ -927,7 +927,8 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
             }
             deck={working}
             data={data}
-            fail={fail}
+            update={update}
+            configure={() => openSettings('calendar')}
           />
         </div>
       ) : (
@@ -1047,35 +1048,9 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                     {t('Get started with Top Deck', 'Начало работы с Top Deck')}
                   </h2>
                   <div className="button-row">
-                    {(
-                      [
-                        [
-                          t(
-                            'Move from another extension',
-                            'Перенести из другого расширения',
-                          ),
-                          'auto',
-                        ],
-                        [
-                          t(
-                            'Import browser bookmarks',
-                            'Импортировать закладки браузера',
-                          ),
-                          'Chrome',
-                        ],
-                        [t('Restore Top Deck', 'Восстановить Top Deck'), 'ZIP'],
-                      ] as const
-                    ).map(([label, initial]) => (
-                      <button
-                        key={initial}
-                        onClick={() => {
-                          finishOnboarding()
-                          setDialog({ kind: 'transfer', initial })
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    <button onClick={() => { finishOnboarding(); setDialog({ kind: 'transfer', action: 'restore' }) }}>
+                      {t('Restore Top Deck', 'Восстановить Top Deck')}
+                    </button>
                     <button className="primary" onClick={finishOnboarding}>
                       {t(
                         'Start with a ready layout',
@@ -1233,20 +1208,14 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           fail={fail}
           help={() => setDialog({kind:'help'})}
           initialTab={dialog.initialTab}
-          transfer={() => setDialog({kind:'transfer'})}
+          editing={!!draft}
+          transfer={(action) => setDialog({ kind: 'transfer', action })}
         />
       )}
       {dialog?.kind === 'help' && <Suspense fallback={null}><Help close={close}/></Suspense>}
       {dialog?.kind === 'transfer' && (
         <Suspense fallback={null}>
-          <TransferUI
-            key={dialog.initial}
-            deck={deck}
-            profile={profile}
-            close={close}
-            fail={fail}
-            initial={dialog.initial}
-          />
+          <TransferUI action={dialog.action} close={close} />
         </Suspense>
       )}
       {dialog?.kind === 'quick' && (
@@ -1292,14 +1261,15 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
         return {added,skipped}
       }}/>}
       {dialog?.kind === 'calendar' && (
-        <Modal title={t('Calendar', 'Календарь')} close={close}>
+        <Modal title={t('Calendar', 'Календарь')} close={close} className="calendar-dialog">
           <CalendarView
             day={day}
             forceDay={dialog.forceDay}
             initial={dialog.date}
             deck={working}
             data={data}
-            fail={fail}
+            update={update}
+            configure={() => openSettings('calendar')}
           />
         </Modal>
       )}

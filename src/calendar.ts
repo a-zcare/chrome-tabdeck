@@ -1,3 +1,4 @@
+import { localCalendarEntries } from './local-calendar'
 import { z } from 'zod'
 import ICAL from 'ical.js'
 import {
@@ -64,6 +65,32 @@ export async function readCalendar() {
     ics: (ics ?? []) as Entry[],
   }
 }
+export class GoogleCalendarError extends Error {
+  constructor(
+    readonly stage: 'configuration' | 'permission' | 'account' | 'token' | 'calendars' | 'events',
+    message: string,
+    readonly status?: number,
+  ) { super(message) }
+}
+
+export async function withGoogleToken<T>(
+  getToken: () => Promise<string>,
+  clearToken: (token: string) => Promise<void>,
+  request: (token: string) => Promise<T>,
+) {
+  const first = await getToken()
+  try { return await request(first) }
+  catch (error) {
+    if (!(error instanceof GoogleCalendarError) || error.status !== 401) throw error
+    await clearToken(first)
+    const next = await getToken()
+    try { return await request(next) }
+    catch (error) {
+      if (error instanceof GoogleCalendarError && error.status === 401) await clearToken(next)
+      throw error
+    }
+  }
+}
 const googleHost = 'https://www.googleapis.com/*'
 const event = z.object({
   id: z.string(),
@@ -93,49 +120,63 @@ export async function googlePages<T>(
   const url = new URL('https://www.googleapis.com/calendar/v3/' + path)
   for (const [key, value] of Object.entries(params))
     url.searchParams.set(key, value)
+  const stage = path === 'users/me/calendarList' ? 'calendars' : 'events'
   const result: T[] = []
   for (let i = 0; i < 100; i++) {
     const response = await request(url, {
       headers: { Authorization: 'Bearer ' + token },
       signal: AbortSignal.timeout(15000),
-    })
+    }).catch(() => { throw new GoogleCalendarError(stage, 'Google Calendar could not be reached.') })
     if (!response.ok) {
-      if (response.status === 401 && extension)
-        await chrome.identity.removeCachedAuthToken({ token })
-      throw new Error('Google Calendar HTTP ' + response.status)
+      throw new GoogleCalendarError(stage,
+        'Google Calendar HTTP ' + response.status, response.status)
     }
     const page = z
       .object({
         items: z.array(schema).default([]),
         nextPageToken: z.string().optional(),
       })
-      .parse(await response.json())
-    result.push(...page.items)
-    if (!page.nextPageToken) return result
-    url.searchParams.set('pageToken', page.nextPageToken)
+      .safeParse(await response.json().catch(() => null))
+    if (!page.success) throw new GoogleCalendarError(stage, 'Invalid Google Calendar response.')
+    const { items, nextPageToken } = page.data
+    result.push(...items)
+    if (!nextPageToken) return result
+    url.searchParams.set('pageToken', nextPageToken)
   }
-  throw new Error('Google Calendar returned too many pages.')
+  throw new GoogleCalendarError(stage, 'Google Calendar returned too many pages.')
 }
 async function token(interactive: boolean) {
-  const result = await chrome.identity.getAuthToken({ interactive })
-  if (!result.token) throw new Error('Google OAuth token unavailable.')
-  return result.token
+  try {
+    const result = await chrome.identity.getAuthToken({ interactive })
+    if (result.token) return result.token
+  } catch {
+    throw new GoogleCalendarError(interactive ? 'account' : 'token', 'Google sign-in is unavailable.')
+  }
+  throw new GoogleCalendarError(interactive ? 'account' : 'token', 'Google OAuth token unavailable.')
 }
+
+const clearToken = (token: string) => chrome.identity.removeCachedAuthToken({ token })
+
 export async function connectGoogle() {
-  if (!chrome.runtime.getManifest().oauth2)
-    throw new Error('Configure the OAuth client in the release manifest first.')
-  const granted = await chrome.permissions.request({
-    permissions: ['identity'],
-    origins: [googleHost],
-  })
-  if (!granted) throw new Error('Google Calendar permission declined.')
+  if (!globalThis.chrome?.runtime?.getManifest?.().oauth2)
+    throw new GoogleCalendarError('configuration', 'Configure the OAuth client in the release manifest first.')
+  let granted: boolean
+  try {
+    granted = await chrome.permissions.request({ permissions: ['identity'], origins: [googleHost] })
+  } catch {
+    throw new GoogleCalendarError('permission', 'Google Calendar permission is unavailable.')
+  }
+  if (!granted) throw new GoogleCalendarError('permission', 'Google Calendar permission declined.')
   const access = await token(true)
   return navigator.locks.request('tabdeck-google', async () => {
     const google = (await readCalendar()).google
-    const calendars = await googlePages(
-      'users/me/calendarList',
-      access,
-      calendar,
+    let cached: string | undefined = access
+    const calendars = await withGoogleToken(() => {
+      const first = cached
+      cached = undefined
+      return first ? Promise.resolve(first) : token(false)
+    }, clearToken, (value) =>
+      googlePages('users/me/calendarList', value, calendar),
     )
     const selected = google.selected.length
       ? google.selected.filter((id) => calendars.some((c) => c.id === id))
@@ -188,28 +229,32 @@ export async function refreshGoogle(range: Range, zone: string) {
   await navigator.locks.request('tabdeck-google', async () => {
     const google = (await readCalendar()).google
     if (!google.selected.length) return
-    const access = await token(false)
-    const entries: Entry[] = []
-    for (const c of google.calendars.filter((c) =>
-      google.selected.includes(c.id),
-    )) {
-      const events = await googlePages(
-        'calendars/' + encodeURIComponent(c.id) + '/events',
-        access,
-        event,
-        {
-          timeMin: midnight(plus(range.from, -1), zone),
-          timeMax: midnight(plus(range.to, 2), zone),
-          timeZone: zone,
-          singleEvents: 'true',
-          orderBy: 'startTime',
-        },
-      )
-      for (const item of events) {
-        const entry = normalizeGoogle(item, c, google, zone)
-        if (entry && overlaps(entry, range)) entries.push(entry)
+    if (!await chrome.permissions.contains({ permissions: ['identity'], origins: [googleHost] }))
+      throw new GoogleCalendarError('permission', 'Google Calendar permission is unavailable.')
+    const entries = await withGoogleToken(() => token(false), clearToken, async (access) => {
+      const items: Entry[] = []
+      for (const c of google.calendars.filter((c) =>
+        google.selected.includes(c.id),
+      )) {
+        const events = await googlePages(
+          'calendars/' + encodeURIComponent(c.id) + '/events',
+          access,
+          event,
+          {
+            timeMin: midnight(plus(range.from, -1), zone),
+            timeMax: midnight(plus(range.to, 2), zone),
+            timeZone: zone,
+            singleEvents: 'true',
+            orderBy: 'startTime',
+          },
+        )
+        for (const item of events) {
+          const entry = normalizeGoogle(item, c, google, zone)
+          if (entry && overlaps(entry, range)) items.push(entry)
+        }
       }
-    }
+      return items
+    })
     await chrome.storage.local.set({
       google: {
         ...google,
@@ -405,6 +450,7 @@ export function calendarEntries(
   }
   const countries = new Map(deck.countries.map((c) => [c.code, c.color]))
   return [
+    ...localCalendarEntries(deck, range),
     ...birthday,
     ...Object.entries(data.holidays)
       .filter(([key]) => countries.has(key.slice(0, 2)))

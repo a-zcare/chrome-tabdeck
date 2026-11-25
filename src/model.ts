@@ -224,6 +224,23 @@ export const sources = [
   'holidays',
   'events',
 ] as const
+export const omniboxSourceList = ['tiles', 'bookmarks', 'notes', 'events'] as const
+export const omniboxSourcesSchema = z.array(z.enum(omniboxSourceList)).max(4)
+const eventDateTime = z.union([day, z.iso.datetime()])
+const localEvent = z.object({
+  id: z.string(),
+  title: z.string().trim().min(1).max(240),
+  start: eventDateTime,
+  end: eventDateTime,
+}).refine(({ start, end }) => (start.length === 10) === (end.length === 10) && Date.parse(end) > Date.parse(start))
+const calendarFile = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(255),
+  content: z.string().min(1).max(1_000_000),
+})
+export type LocalEvent = z.infer<typeof localEvent>
+export type CalendarFile = z.infer<typeof calendarFile>
+
 export const deckSchema = z
   .object({
     version: z.literal(1),
@@ -231,6 +248,7 @@ export const deckSchema = z
     profiles: z.array(profile).min(1),
     preferences: z.object({
       showProfilesInHeader: z.boolean().optional(),
+      omniboxSources: omniboxSourcesSchema.optional(),
       language: z.enum(['en', 'ru']),
       hour24: z.boolean(),
       monday: z.boolean(),
@@ -269,6 +287,10 @@ export const deckSchema = z
     visualLibrary: visualLibrary.optional(),
     notes: z.array(note),
     birthdays: z.array(birthday),
+    localEvents: z.array(localEvent).max(5000).optional(),
+    calendarFiles: z.array(calendarFile).max(24).refine((files) =>
+      files.reduce((size, file) => size + file.content.length, 0) <= 2_000_000
+    ).optional(),
     folders: z.array(z.string()),
     countdowns: z.array(
       z.object({
@@ -292,6 +314,8 @@ export const deckSchema = z
       !unique(deck.profiles) ||
       !unique(deck.notes) ||
       !unique(deck.birthdays) ||
+      !unique(deck.localEvents ?? []) ||
+      !unique(deck.calendarFiles ?? []) ||
       !unique(deck.countdowns) ||
       !deck.profiles.some((p) => p.id === deck.active)
     )

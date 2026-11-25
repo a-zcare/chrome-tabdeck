@@ -1,3 +1,4 @@
+import type { BackupAction } from './transfer-ui'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { defaults, id, panels, sources, type Deck, type Profile } from './model'
 import { Check, Modal, useText } from './ui'
@@ -8,9 +9,9 @@ export const themeColors: Record<string, [string, string, string]> = {
   dark: ['#11161d', '#f2f4f7', '#88c0d0'],
   light: ['#eef2f4', '#18232b', '#326b72'],
   neon: ['#160d27', '#faf0ff', '#75ffdd'],
-  graphite: ['#20262d', '#edf1f4', '#9fc6cf'],
+  graphite: ['#1d2428', '#eef2f1', '#94c9bb'],
   midnight: ['#121a28', '#e9edf5', '#8bb8ff'],
-  paper: ['#f4f1e9', '#292d2a', '#56775d'],
+  paper: ['#f5f1e8', '#252c2a', '#416c60'],
 }
 const themeLabels: Record<string, [string, string]> = {
   graphite: ['Graphite', 'Графит'], neon: ['Neon', 'Неон'],
@@ -40,6 +41,7 @@ export function Settings({
   fail,
   help,
   initialTab,
+  editing,
   transfer,
 }: {
   deck: Deck
@@ -52,7 +54,8 @@ export function Settings({
   fail: (e: unknown) => void
   help: () => void
   initialTab?: string
-  transfer: () => void
+  editing: boolean
+  transfer: (action: BackupAction) => void
 }) {
   const t = useText()
   const [working, setWorking] = useState(() => structuredClone(deck))
@@ -61,7 +64,7 @@ export function Settings({
   const [askLeave, setAskLeave] = useState(false)
   const [tab, setTab] = useState(sectionFor(initialTab ?? 'layout'))
   const [zone, setZone] = useState(working.preferences.zone)
-  const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles', 'bookmarks'])
+  const omniboxSources = working.preferences.omniboxSources ?? ['tiles', 'bookmarks']
   const profile = getProfile(working)
   const pref = working.preferences
   const update = (change: (d: Deck) => void) => {
@@ -71,13 +74,6 @@ export function Settings({
     preview(next)
   }
   const updateProfile = (change: (p: Profile) => void) => update((d) => change(getProfile(d)))
-
-  useEffect(() => {
-    if (!globalThis.chrome?.storage?.local) return
-    void chrome.storage.local.get('omniboxSources').then((value) => {
-      if (Array.isArray(value.omniboxSources)) setOmniboxSources(value.omniboxSources)
-    })
-  }, [])
 
   useEffect(() => {
     const reveal = () => {
@@ -124,12 +120,10 @@ export function Settings({
         d.preferences.searchDefaults = undefined
         d.preferences.shortcut = defaultsForPreferences.shortcut
         d.preferences.pinnedShortcut = 'off'
+        d.preferences.omniboxSources = ['tiles', 'bookmarks']
       }
     })
     if (tab === 'appearance') setZone(base.preferences.zone)
-    if (tab === 'search') {
-      setOmniboxSources(['tiles', 'bookmarks'])
-    }
   }
 
   const closeWithoutSaving = () => {
@@ -140,7 +134,6 @@ export function Settings({
     if (saving) return
     setSaving(true)
     try {
-      if (globalThis.chrome?.storage?.local) await chrome.storage.local.set({ omniboxSources })
       await save(working)
       preview(undefined)
       close()
@@ -149,10 +142,11 @@ export function Settings({
       setSaving(false)
     }
   }
-  const openTransfer = () => {
+  const backupLocked = editing || JSON.stringify(working) !== original.current
+  const openTransfer = (action: BackupAction) => {
     preview(undefined)
     close()
-    transfer()
+    transfer(action)
   }
   const closeRequest = () => {
     if (JSON.stringify(working) !== original.current) setAskLeave(true)
@@ -177,7 +171,7 @@ export function Settings({
     ['profiles', t('Profiles', 'Профили')],
     ['search', t('Search', 'Поиск')],
     ['calendar', t('Calendar', 'Календарь')],
-    ['import', t('Import & backup', 'Импорт и копии')],
+    ['import', t('Backup', 'Резервная копия')],
     ['help', t('Help', 'Помощь')],
     ['about', t('About', 'О расширении')],
   ] as const
@@ -261,13 +255,21 @@ export function Settings({
             <Check label={t('Show search examples', 'Показывать примеры поиска')} value={pref.contextHints ?? true} set={(value) => update((d) => { d.preferences.contextHints = value })} />
             <label>{t('Search shortcut', 'Клавиша поиска')}<select aria-label={t('Search shortcut', 'Клавиша поиска')} value={pref.shortcut} onChange={(e) => { const value = e.target.value; update((d) => { d.preferences.shortcut = value }) }}>{['/', '?', 'F2', 'F4', 'F8'].map((key) => <option key={key}>{key}</option>)}</select></label>
             <label>{t('Favorite tile shortcut', 'Клавиши избранных плиток')}<select aria-label={t('Favorite tile shortcut', 'Клавиши избранных плиток')} value={pref.pinnedShortcut ?? 'off'} onChange={(e) => { const value = e.target.value as 'off' | 'alt' | 'shift'; update((d) => { d.preferences.pinnedShortcut = value }) }}><option value="off">{t('Off', 'Выключено')}</option><option value="alt">Alt + 1–9</option><option value="shift">Shift + 1–9</option></select></label>
-            <details><summary>{t('Address bar search (td)', 'Поиск в адресной строке (td)')}</summary><p className="muted">{t('Tiles and Chrome bookmarks are enabled by default. Notes and cached events can be added here.', 'Плитки и закладки Chrome включены по умолчанию. Здесь можно добавить заметки и кэшированные события.')}</p>{(['tiles', 'bookmarks', 'notes', 'events'] as const).map((key, i) => <Check key={key} label={[t('Tiles', 'Плитки'), t('Chrome bookmarks', 'Закладки Chrome'), t('Notes', 'Заметки'), t('Cached calendar events', 'События из кэша')][i]} value={omniboxSources.includes(key)} set={(value) => setOmniboxSources((old) => value ? [...new Set([...old, key])] : old.filter((item) => item !== key))} />)}</details>
+            <details><summary>{t('Address bar search (td)', 'Поиск в адресной строке (td)')}</summary><p className="muted">{t('Tiles and Chrome bookmarks are enabled by default. Notes and cached events can be added here.', 'Плитки и закладки Chrome включены по умолчанию. Здесь можно добавить заметки и кэшированные события.')}</p>{(['tiles', 'bookmarks', 'notes', 'events'] as const).map((key, i) => <Check key={key} label={[t('Tiles', 'Плитки'), t('Chrome bookmarks', 'Закладки Chrome'), t('Notes', 'Заметки'), t('Cached calendar events', 'События из кэша')][i]} value={omniboxSources.includes(key)} set={(value) => update((d) => { d.preferences.omniboxSources = value ? [...new Set([...omniboxSources, key])] : omniboxSources.filter((item) => item !== key) })} />)}</details>
             <details><summary>{t('More options', 'Дополнительно')}</summary><Check label={t('Sync basic preferences through Chrome', 'Синхронизировать основные настройки через Chrome')} value={pref.sync} set={(value) => update((d) => { d.preferences.sync = value })} /></details>
           </section>}
 
           {tab === 'calendar' && <section className="stack settings-section"><button className="back-link" type="button" onClick={() => setTab('sidebar')}>← {t('Back to sidebar', 'Назад к боковой панели')}</button><CalendarSettings day={day} deck={working} data={data} update={update} fail={fail} /></section>}
 
-          {tab === 'import' && <section className="stack settings-section"><h3>{t('Import & backup', 'Импорт и копии')}</h3><p>{t('Import nightTab and supported bookmark formats, export a full backup or restore one with a preview.', 'Импортируйте nightTab и поддерживаемые форматы закладок, экспортируйте резервную копию или восстановите её после предпросмотра.')}</p><button className="primary" type="button" onClick={openTransfer}>{t('Open import & backup', 'Открыть импорт и копии')}</button></section>}
+          {tab === 'import' && <section className="stack settings-section">
+            <h3>{t('Backup', 'Резервная копия')}</h3>
+            <p>{t('Save your workspace as a ZIP or preview a Top Deck or TabDeck backup before replacing your current workspace.', 'Сохраните рабочее пространство в ZIP или просмотрите архив Top Deck или TabDeck перед восстановлением.')}</p>
+            {backupLocked && <p className="muted">{t('Save or cancel your changes before opening a backup action.', 'Сохраните или отмените изменения перед работой с архивом.')}</p>}
+            <div className="backup-actions">
+              <button className="primary" disabled={backupLocked} onClick={() => openTransfer('export')}>{t('Export Top Deck', 'Экспорт Top Deck')}</button>
+              <button disabled={backupLocked} onClick={() => openTransfer('restore')}>{t('Restore Top Deck', 'Восстановить Top Deck')}</button>
+            </div>
+          </section>}
 
           {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p></section>}
           {tab === 'about' && <section className="stack settings-section">

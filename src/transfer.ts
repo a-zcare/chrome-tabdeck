@@ -1,3 +1,4 @@
+import { prepareCalendarFile } from './local-calendar'
 import { localImageRefs } from './appearance'
 import { z } from 'zod'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
@@ -9,7 +10,6 @@ import {
   migrateLegacyQuickLinks,
   pos,
   safeURL,
-  templateSchema,
   type Deck,
   type Group,
   type Tile,
@@ -90,6 +90,7 @@ export async function parseBackup(bytes: Uint8Array) {
       )
     },
   })
+  if (!files['tabdeck.json'] || !files['integrity.json']) throw new Error('Not a Top Deck backup.')
   const integrity = z
     .record(z.string(), z.string().regex(/^[0-9a-f]{64}$/))
     .parse(JSON.parse(strFromU8(files['integrity.json'])))
@@ -100,8 +101,11 @@ export async function parseBackup(bytes: Uint8Array) {
     if (integrity[path] !== (await digest(files[path])))
       throw new Error('Backup integrity check failed.')
   const raw = JSON.parse(strFromU8(files['tabdeck.json'])) as Record<string, unknown>
+  if (raw?.kind !== 'tabdeck-backup') throw new Error('Not a Top Deck backup.')
+  if (raw.version !== 1) throw new Error('Unsupported Top Deck backup version.')
   const migrated = migrateLegacyQuickLinks(raw.deck)
   const value = archiveSchema.parse({ ...raw, deck: migrated.value })
+  for (const file of value.deck.calendarFiles ?? []) prepareCalendarFile(file.content)
   const images = new Map<string, Blob>()
   const changes = new Map<string, string>()
   const makeBlob = (bytes: Uint8Array, type: string) =>
@@ -133,7 +137,7 @@ export async function parseBackup(bytes: Uint8Array) {
     library.recent = library.recent.map(remap)
   }
   value.deck.preferences.sync = false
-  return { deck: value.deck, images }
+  return { deck: value.deck, images, version: value.version }
 }
 const rgb = z.object({
   r: z.number().min(0).max(255),
@@ -258,30 +262,4 @@ export function parseNight(input: unknown) {
     }
   }
   return { groups, tiles, issues, external }
-}
-export type Transfer =
-  | ({ kind: 'backup' } & Awaited<ReturnType<typeof parseBackup>>)
-  | ({ kind: 'night' } & ReturnType<typeof parseNight>)
-  | ReturnType<typeof templateSchema.parse>
-export async function inspectFile(file: File): Promise<Transfer> {
-  if (file.name.toLowerCase().endsWith('.zip')) {
-    if (file.size > 160_000_000) throw new Error('Backup exceeds 160 MB.')
-    return {
-      kind: 'backup',
-      ...(await parseBackup(new Uint8Array(await file.arrayBuffer()))),
-    }
-  }
-  if (file.size > 16_000_000) throw new Error('JSON exceeds 16 MB.')
-  const value = JSON.parse(await file.text())
-  return value?.kind === 'tabdeck-template'
-    ? templateSchema.parse(value)
-    : { kind: 'night', ...parseNight(value) }
-}
-export function download(name: string, data: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
+import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
+import { createHash } from 'node:crypto'
+import { exportCalendar, localCalendarEntries, prepareCalendarFile } from '../src/local-calendar'
 import { birthdayDate, localDay, midnight, viewRange } from '../src/dates'
 import { deckSchema, defaults, makeTemplate, migrateLegacyQuickLinks } from '../src/model'
 import { backup, parseBackup, parseNight } from '../src/transfer'
@@ -405,4 +408,35 @@ test('Netscape and mapped imports retain folder paths, ordering and duplicate ru
     ['First', 'Second'],
   )
   assert.throws(() => delimited('url,title\n"x,y', ','))
+})
+
+
+test('local calendar preserves all-day boundaries and resolves floating times in the chosen zone', () => {
+  const deck = defaults()
+  deck.preferences.zone = 'Europe/Riga'
+  deck.localEvents = [{ id: 'multi-day', title: 'Leave', start: '2026-10-24', end: '2026-10-26' }]
+  const { content } = prepareCalendarFile([
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//EN',
+    'BEGIN:VEVENT', 'UID:floating', 'DTSTAMP:20261001T000000Z',
+    'DTSTART:20261025T033000', 'DTEND:20261025T040000', 'SUMMARY:Check-in',
+    'END:VEVENT', 'END:VCALENDAR', '',
+  ].join('\r\n'))
+  deck.calendarFiles = [{ id: 'imported', name: 'fixture.ics', content }]
+  const entries = localCalendarEntries(deck, { from: '2026-10-25', to: '2026-10-25' })
+  assert.equal(entries.find((event) => event.title === 'Check-in')?.startTime, '2026-10-25T00:30:00Z')
+  assert.equal(entries.find((event) => event.title === 'Leave')?.end, '2026-10-25')
+  const exported = exportCalendar(deck)
+  assert.match(exported, /DTEND;VALUE=DATE:20261026/)
+  assert.match(exported, /UID:floating/)
+})
+
+test('Top Deck backup checks the archive version after integrity verification', async () => {
+  const files = unzipSync(await backup(defaults(), true, true))
+  const payload = JSON.parse(strFromU8(files['tabdeck.json']))
+  payload.version = 42
+  files['tabdeck.json'] = strToU8(JSON.stringify(payload))
+  const integrity = JSON.parse(strFromU8(files['integrity.json']))
+  integrity['tabdeck.json'] = createHash('sha256').update(files['tabdeck.json']).digest('hex')
+  files['integrity.json'] = strToU8(JSON.stringify(integrity))
+  await assert.rejects(parseBackup(zipSync(files)), /Unsupported Top Deck backup version/)
 })
