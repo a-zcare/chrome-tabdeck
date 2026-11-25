@@ -174,14 +174,12 @@ export function Settings({
   return (
     <Modal title={t('Settings', 'Настройки')} subtitle={profileLabel(profile, t)} close={closeRequest} className="settings-modal settings-drawer">
       <div className="settings-body">
-        <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
-          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} aria-expanded={tab === key} onClick={() => setTab(tab === key ? '' : key)}><span>{label}</span><span className="settings-nav-chevron" aria-hidden="true">{tab === key ? '⌄' : '›'}</span></button>)}
-        </nav>
         <div className="settings-content">
           {tab === 'layout' && <section className="stack settings-section">
             <header className="section-title-row"><div><h3>{t('Tiles & grid', 'Плитки и сетка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
             <fieldset className="choice-field"><legend>{t('Tile layout', 'Вид плиток')}</legend><div className="layout-choice-grid" role="group" aria-label={t('Tile layout', 'Вид плиток')}>{(['tiles', 'list', 'free'] as const).map((value) => { const selected = (profile.layout === 'list' ? 'list' : profile.layout === 'free' ? 'free' : 'tiles') === value; return <button key={value} type="button" className={`layout-choice${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={() => updateProfile((p) => { p.layout = value === 'list' ? 'list' : value === 'free' ? 'free' : 'compact'; if (value !== 'free') p.compact = value === 'list' ? 'list' : 'compact' })}><span className={`layout-choice-art art-${value}`} aria-hidden="true"><i/><i/><i/><i/></span><strong>{value === 'tiles' ? t('Tiles', 'Плитки') : value === 'list' ? t('List', 'Список') : t('Free placement', 'Свободная раскладка')}</strong></button> })}</div></fieldset>
             <fieldset className="choice-field"><legend>{t('Tile size', 'Размер плиток')}</legend><div className="segmented-choices" role="group" aria-label={t('Tile size', 'Размер плиток')}>{(['small','medium','large','custom'] as const).map((size) => <button type="button" key={size} aria-pressed={profile.tileSizing.size === size} onClick={() => updateProfile((p) => { p.tileSizing.size = size })}>{size === 'small' ? t('Small','Маленькие') : size === 'medium' ? t('Medium','Средние') : size === 'large' ? t('Large','Большие') : t('Custom','Свой размер')}</button>)}</div></fieldset>
+            <Check label={t('Use one size for all tiles', 'Один размер для всех плиток')} value={profile.uniformTiles ?? false} set={(value) => updateProfile((p) => { p.uniformTiles = value })} />
             {profile.tileSizing.size === 'custom' && <div className="form-grid custom-size-fields">{(['width', 'height', 'gap'] as const).map((key) => <label key={key}>{key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')}<input aria-label={key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')} type="number" min={key === 'gap' ? 0 : 48} max={280} value={profile.tileSizing[key]} onChange={(e) => { const value = Math.max(key === 'gap' ? 0 : 48, Math.min(280, +e.target.value || 0)); updateProfile((p) => { p.tileSizing[key] = value }) }} /></label>)}</div>}
             <fieldset className="choice-field"><legend>{t('Columns', 'Колонки')}</legend><div className="segmented-choices" role="group" aria-label={t('Columns', 'Колонки')}><button type="button" aria-pressed={profile.tileSizing.columns === 'auto'} onClick={() => updateProfile((p) => { p.tileSizing.columns = 'auto' })}>{t('Auto', 'Авто')}</button><button type="button" aria-pressed={profile.tileSizing.columns !== 'auto'} onClick={() => updateProfile((p) => { p.tileSizing.columns = typeof p.tileSizing.columns === 'number' ? p.tileSizing.columns : 4 })}>{t('Fixed number', 'Заданное число')}</button></div></fieldset>
             {profile.tileSizing.columns !== 'auto' && <label>{t('Number of columns', 'Число колонок')}<select aria-label={t('Number of columns', 'Число колонок')} value={profile.tileSizing.columns} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.tileSizing.columns = value }) }}>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select></label>}
@@ -211,7 +209,21 @@ export function Settings({
 
           {tab === 'profiles' && <section className="stack settings-section">
             <h3>{t('Profiles', 'Профили')}</h3>
-            <label>{t('Active profile', 'Активный профиль')}<select aria-label={t('Active profile', 'Активный профиль')} value={working.active} onChange={(e) => { const value = e.target.value; update((d) => { d.active = value }) }}>{working.profiles.map((entry) => <option key={entry.id} value={entry.id}>{profileLabel(entry, t)}</option>)}</select></label>
+            <div className="profile-cards" role="group" aria-label={t('Active profile', 'Активный профиль')}>
+              {working.profiles.map((entry) => (
+                <button key={entry.id} type="button" aria-pressed={entry.id === working.active}
+                  onClick={() => update((d) => { d.active = entry.id })}>
+                  <span className="profile-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                      {entry.id === 'work' ? <path d="M4 6h16v11H4zm-2 14h20"/> : entry.id === 'personal' ? <path d="m3 11 9-8 9 8M6 9v11h12V9m-8 11v-6h4v6"/> : entry.id === 'study' ? <path d="m2 9 10-5 10 5-10 5zM6 11v5c4 3 8 3 12 0v-5"/> : <path d="M3 6h7l2 2h9v11H3z"/>}
+                    </svg>
+                  </span>
+                  <strong>{profileLabel(entry, t)}</strong>
+                  {entry.id === working.active && <small>{t('Active', 'Активный')}</small>}
+                </button>
+              ))}
+            </div>
+            <Check label={t('Show profiles in the top bar', 'Показывать профили в верхней строке')} value={pref.showProfilesInHeader !== false && profile.showProfileSwitcher} set={(value) => update((d) => { d.preferences.showProfilesInHeader = true; getProfile(d).showProfileSwitcher = value })} />
             <label>{t('Profile name', 'Название профиля')}<input aria-label={t('Profile name', 'Название профиля')} value={profile.name} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.name = value }) }} /></label>
             <button type="button" onClick={createProfile}>{t('Create profile', 'Создать профиль')}</button>
             <p className="muted setting-hint">{t('Each profile keeps its own layout, theme and visible panels. Links can be reused across profiles.', 'В каждом профиле свои раскладка, тема и панели. Ссылки можно использовать в нескольких профилях.')}</p>
@@ -225,7 +237,6 @@ export function Settings({
             <Check label={t('24-hour clock', '24-часовой формат')} value={pref.hour24} set={(value) => update((d) => { d.preferences.hour24 = value })} />
             {(['time', 'date', 'month', 'weekday'] as const).map((key, i) => <Check key={key} label={[t('Show time', 'Показывать часы'), t('Show day of month', 'Показывать число'), t('Show month', 'Показывать месяц'), t('Show weekday', 'Показывать день недели')][i]} value={profile.showClock && pref.clock[key]} set={(value) => { if (!profile.showClock && value) updateProfile((p) => { p.showClock = true }); update((d) => { d.preferences.clock[key] = value }) }} />)}
             <Check label={t('Show clock and date', 'Показывать часы и дату')} value={profile.showClock} set={(value) => updateProfile((p) => { p.showClock = value })} />
-            <Check label={t('Show profile switcher', 'Показывать переключатель профилей')} value={profile.showProfileSwitcher} set={(value) => updateProfile((p) => { p.showProfileSwitcher = value })} />
             <Check label={t('Start week on Monday', 'Начинать неделю с понедельника')} value={pref.monday} set={(value) => update((d) => { d.preferences.monday = value })} />
             <form className="button-row" onSubmit={(e) => { e.preventDefault(); try { new Intl.DateTimeFormat('en', { timeZone: zone }); update((d) => { d.preferences.zone = zone }) } catch { fail(t('Invalid time zone', 'Некорректный часовой пояс')) } }}><label>{t('Time zone', 'Часовой пояс')}<input required value={zone} onChange={(e) => setZone(e.target.value)} /></label><button>{t('Apply time zone', 'Применить часовой пояс')}</button></form>
             <h4>{t('Search', 'Поиск')}</h4>
@@ -246,6 +257,9 @@ export function Settings({
 
           {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p><details><summary>{t('About Top Deck', 'О Top Deck')}</summary><p>{t('Compact local workspace for your Chrome new tab. No account or server is required.', 'Компактное локальное пространство для новой вкладки Chrome. Аккаунт и сервер не нужны.')}</p></details></section>}
         </div>
+        <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
+          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} aria-expanded={tab === key} onClick={() => setTab(tab === key ? '' : key)}><span>{label}</span><span className="settings-nav-chevron" aria-hidden="true">{tab === key ? '⌄' : '›'}</span></button>)}
+        </nav>
       </div>
       <footer className="settings-footer">
         {['layout', 'appearance', 'sidebar', 'general'].includes(tab) ? <button type="button" onClick={resetSection}>{t('Reset section', 'Сбросить раздел')}</button> : <span />}
