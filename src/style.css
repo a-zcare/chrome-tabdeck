@@ -1269,3 +1269,10 @@ form footer {
 .edit-module button small { color: var(--muted); }
 .edit-module button[aria-checked="true"] { border-color: var(--accent); }
 .edit-module button[aria-checked="true"] small { color: var(--accent); }
+
+.profile-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 108px),1fr)); gap:10px; }
+.profile-cards button { display:grid; justify-items:start; gap:9px; min-height:90px; padding:12px; text-align:start; border-radius:12px; overflow-wrap:anywhere; }
+.profile-cards button[aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent),var(--surface) 90%); }
+.profile-card-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:9px; background:var(--raised); color:var(--accent); }
+.layout-choice-grid .layout-choice { min-height:88px; border-radius:12px; }
+.layout-choice-grid .layout-choice.selected { border-color:var(--accent); }

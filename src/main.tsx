@@ -345,6 +345,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           calendarUnderBookmarks: changed.calendarUnderBookmarks,
           calendarMode: changed.calendarMode,
           tileSizing: structuredClone(changed.tileSizing),
+          uniformTiles: changed.uniformTiles,
           showGroups: changed.showGroups,
           showClock: changed.showClock,
           showPanels: changed.showPanels,
@@ -725,7 +726,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           <img src="icon.png" alt="" />
           <strong>Top Deck</strong>
         </div>
-        {!calendarPage && profile.showProfileSwitcher && <select className="profile-switcher" aria-label={t('Profile','Профиль')} value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((entry)=><option key={entry.id} value={entry.id}>{profileName(entry)}</option>)}</select>}
+        {!calendarPage && pref.showProfilesInHeader !== false && profile.showProfileSwitcher && <select className="profile-switcher" aria-label={t('Profile','Профиль')} value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((entry)=><option key={entry.id} value={entry.id}>{profileName(entry)}</option>)}</select>}
         {!calendarPage && profile.showClock && <div className="compact-clock" aria-label={datePart({dateStyle:'full'})}>{pref.clock.time && <time dateTime={now.toISOString()}>{datePart({hour:'2-digit',minute:'2-digit',hour12:!pref.hour24})}</time>}<span>{[pref.clock.weekday ? datePart({weekday:'short'}) : '',pref.clock.date ? datePart({day:'numeric'}) : '',pref.clock.month ? datePart({month:'short'}) : ''].filter(Boolean).join(' ')}</span></div>}
         {!calendarPage && <Search className="top-search"
               deck={working} profile={profile} setProfile={switchProfile} data={data} day={day}

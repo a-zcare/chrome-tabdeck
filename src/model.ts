@@ -192,6 +192,7 @@ const profile = z.object({
   showGroups: z.boolean().default(true),
   showClock: z.boolean().default(true),
   showPanels: z.boolean().default(true),
+  uniformTiles: z.boolean().optional(),
   showProfileSwitcher: z.boolean().default(true),
 })
 const birthday = z
@@ -224,6 +225,7 @@ export const deckSchema = z
     active: z.string(),
     profiles: z.array(profile).min(1),
     preferences: z.object({
+      showProfilesInHeader: z.boolean().optional(),
       language: z.enum(['en', 'ru']),
       hour24: z.boolean(),
       monday: z.boolean(),

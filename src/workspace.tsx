@@ -54,6 +54,7 @@ export function Workspace({
     ? 'repeat(auto-fill, minmax(var(--td-tile-width), 1fr))'
     : `repeat(${profile.tileSizing.columns}, minmax(0, 1fr))`
   const sizingStyle = (override?: Profile['tiles'][number]['sizing']): CSSProperties => {
+    if (profile.uniformTiles) override = undefined
     const size = override?.size ?? profile.tileSizing.size
     const dimensions = size === 'small' ? { width: 72, height: 82 } : size === 'medium' ? { width: 96, height: 108 } : size === 'large' ? { width: 136, height: 148 } : { width: override?.width ?? profile.tileSizing.width, height: override?.height ?? profile.tileSizing.height }
     return {
