@@ -28,6 +28,7 @@ export function Modal({
   size,
   onPaste,
   className,
+  subtitle,
 }: {
   title: string
   close: () => void
@@ -35,6 +36,7 @@ export function Modal({
   size?: number
   onPaste?: ClipboardEventHandler<HTMLDialogElement>
   className?: string
+  subtitle?: string
 }) {
   const t = useText()
   const ref = useRef<HTMLDialogElement>(null)
@@ -60,7 +62,7 @@ export function Modal({
       }}
     >
       <div className="panel-head">
-        <h2>{title}</h2>
+        <div className="panel-title-stack"><h2>{title}</h2>{subtitle && <small className="muted">{subtitle}</small>}</div>
         <button autoFocus onClick={close} aria-label={t('Close', 'Закрыть')}>
           ×
         </button>

@@ -500,6 +500,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
         ]
   const style = {
     '--bg': bg,
+    '--td-font-scale': pref.textSize === 'xlarge' ? '1.24' : pref.textSize === 'large' ? '1.12' : '1',
     '--theme-line': profile.theme.surface?.border,
     '--theme-shadow': profile.theme.surface?.shadow
       ? '0 12px 30px #0006'
@@ -718,7 +719,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
   )
   const own = working.birthdays.find((b) => b.own)
   return (
-    <main className="app" style={style}>
+    <main className="app" data-text-size={pref.textSize ?? 'normal'} style={style}>
       <header className="topbar">
         <div className="brand">
           <img src="icon.png" alt="" />
