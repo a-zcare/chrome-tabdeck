@@ -729,6 +729,7 @@ test('1.3.1 full archive restores profiles, notes, styling and local pictures in
   }
   expect(JSON.parse(await readFile(join(installed, 'manifest.json'), 'utf8')).version).toBe('1.3.1')
   await launch()
+  await expect.poll(() => page.evaluate(async () => Boolean((await chrome.storage.local.get('deck')).deck))).toBe(true)
   const testImage = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130])
   await page.evaluate(async (png) => {
     const { deck: raw } = await chrome.storage.local.get('deck')
@@ -745,7 +746,8 @@ test('1.3.1 full archive restores profiles, notes, styling and local pictures in
     const request=indexedDB.open('tabdeck-images',1)
     await new Promise<void>((resolve,reject)=>{request.onupgradeneeded=()=>request.result.createObjectStore('images');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const tx=db.transaction('images','readwrite');tx.objectStore('images').put(new Blob([Uint8Array.from(png)],{type:'image/png'}),imageId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)}})
   }, [...testImage])
-  await page.waitForTimeout(150)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Upgrade Group' })).toBeVisible()
   await page.getByRole('button', { name: 'Import & backup', exact: true }).click()
   await page.getByLabel('Include notes').check()
   const download = page.waitForEvent('download')
