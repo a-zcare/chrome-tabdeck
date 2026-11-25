@@ -245,6 +245,7 @@ export const deckSchema = z
       advancedSearch: z.boolean().optional(),
       searchDefaults: z.array(z.enum(sources)).optional(),
       contextHints: z.boolean().optional(),
+      textSize: z.enum(['normal', 'large', 'xlarge']).optional(),
       shortcut: z.string(),
       pinnedShortcut: z.enum(['off', 'alt', 'shift']).optional(),
       sync: z.boolean(),
@@ -514,6 +515,7 @@ export function defaults(): Deck {
     regions: [],
     preferences: {
       language: 'en',
+      textSize: 'normal',
       hour24: true,
       monday: true,
       zone: 'Europe/Riga',

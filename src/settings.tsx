@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { defaults, defaultTheme, id, panels, sources, type Deck, type Profile } from './model'
 import { Check, Modal, useText } from './ui'
 import { CalendarSettings } from './calendar-ui'
@@ -56,7 +56,9 @@ export function Settings({
 }) {
   const t = useText()
   const [working, setWorking] = useState(() => structuredClone(deck))
+  const original = useRef(JSON.stringify(deck))
   const [saving, setSaving] = useState(false)
+  const [askLeave, setAskLeave] = useState(false)
   const [tab, setTab] = useState(sectionFor(initialTab ?? 'layout'))
   const [zone, setZone] = useState(working.preferences.zone)
   const [omniboxSources, setOmniboxSources] = useState<string[]>(['tiles', 'bookmarks'])
@@ -81,7 +83,7 @@ export function Settings({
     const reveal = () => {
       const nav = document.querySelector<HTMLElement>('.settings-nav')
       const item = nav?.querySelector<HTMLElement>('[aria-current="page"]')
-      if (nav && item) nav.scrollLeft = Math.max(0, item.offsetLeft - nav.offsetLeft - (nav.clientWidth - item.clientWidth) / 2)
+      item?.scrollIntoView({ block: 'nearest' })
     }
     reveal()
     addEventListener('resize', reveal)
@@ -143,6 +145,10 @@ export function Settings({
     close()
     transfer()
   }
+  const closeRequest = () => {
+    if (JSON.stringify(working) !== original.current) setAskLeave(true)
+    else closeWithoutSaving()
+  }
   const createProfile = () => update((d) => {
     const base = structuredClone(getProfile(d))
     base.id = id()
@@ -166,18 +172,18 @@ export function Settings({
   ] as const
 
   return (
-    <Modal title={t('Settings', 'Настройки')} close={closeWithoutSaving} className="settings-modal settings-drawer">
+    <Modal title={t('Settings', 'Настройки')} subtitle={profileLabel(profile, t)} close={closeRequest} className="settings-modal settings-drawer">
       <div className="settings-body">
         <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
-          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}</button>)}
+          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} aria-expanded={tab === key} onClick={() => setTab(tab === key ? '' : key)}><span>{label}</span><span className="settings-nav-chevron" aria-hidden="true">{tab === key ? '⌄' : '›'}</span></button>)}
         </nav>
         <div className="settings-content">
           {tab === 'layout' && <section className="stack settings-section">
             <header className="section-title-row"><div><h3>{t('Tiles & grid', 'Плитки и сетка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
-            <label>{t('Tile layout', 'Вид плиток')}<select aria-label={t('Tile layout', 'Вид плиток')} value={profile.layout === 'list' ? 'list' : profile.layout === 'free' ? 'free' : 'tiles'} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.layout = value === 'list' ? 'list' : value === 'free' ? 'free' : 'compact'; if (value !== 'free') p.compact = value === 'list' ? 'list' : 'compact' }) }}><option value="tiles">{t('Tiles', 'Плитки')}</option><option value="list">{t('List', 'Список')}</option><option value="free">{t('Free placement', 'Свободная раскладка')}</option></select></label>
-            <label>{t('Tile size', 'Размер плиток')}<select aria-label={t('Tile size', 'Размер плиток')} value={profile.tileSizing.size} onChange={(e) => { const size = e.target.value as Profile['tileSizing']['size']; updateProfile((p) => { p.tileSizing.size = size }) }}><option value="small">{t('Small', 'Маленькие')}</option><option value="medium">{t('Medium', 'Средние')}</option><option value="large">{t('Large', 'Большие')}</option><option value="custom">{t('Custom', 'Свой размер')}</option></select></label>
+            <fieldset className="choice-field"><legend>{t('Tile layout', 'Вид плиток')}</legend><div className="layout-choice-grid" role="group" aria-label={t('Tile layout', 'Вид плиток')}>{(['tiles', 'list', 'free'] as const).map((value) => { const selected = (profile.layout === 'list' ? 'list' : profile.layout === 'free' ? 'free' : 'tiles') === value; return <button key={value} type="button" className={`layout-choice${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={() => updateProfile((p) => { p.layout = value === 'list' ? 'list' : value === 'free' ? 'free' : 'compact'; if (value !== 'free') p.compact = value === 'list' ? 'list' : 'compact' })}><span className={`layout-choice-art art-${value}`} aria-hidden="true"><i/><i/><i/><i/></span><strong>{value === 'tiles' ? t('Tiles', 'Плитки') : value === 'list' ? t('List', 'Список') : t('Free placement', 'Свободная раскладка')}</strong></button> })}</div></fieldset>
+            <fieldset className="choice-field"><legend>{t('Tile size', 'Размер плиток')}</legend><div className="segmented-choices" role="group" aria-label={t('Tile size', 'Размер плиток')}>{(['small','medium','large','custom'] as const).map((size) => <button type="button" key={size} aria-pressed={profile.tileSizing.size === size} onClick={() => updateProfile((p) => { p.tileSizing.size = size })}>{size === 'small' ? t('Small','Маленькие') : size === 'medium' ? t('Medium','Средние') : size === 'large' ? t('Large','Большие') : t('Custom','Свой размер')}</button>)}</div></fieldset>
             {profile.tileSizing.size === 'custom' && <div className="form-grid custom-size-fields">{(['width', 'height', 'gap'] as const).map((key) => <label key={key}>{key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')}<input aria-label={key === 'width' ? t('Width (px)', 'Ширина (пикс.)') : key === 'height' ? t('Height (px)', 'Высота (пикс.)') : t('Spacing (px)', 'Отступы (пикс.)')} type="number" min={key === 'gap' ? 0 : 48} max={280} value={profile.tileSizing[key]} onChange={(e) => { const value = Math.max(key === 'gap' ? 0 : 48, Math.min(280, +e.target.value || 0)); updateProfile((p) => { p.tileSizing[key] = value }) }} /></label>)}</div>}
-            <label>{t('Columns', 'Колонки')}<select aria-label={t('Columns', 'Колонки')} value={profile.tileSizing.columns === 'auto' ? 'auto' : 'fixed'} onChange={(e) => { const mode = e.target.value; updateProfile((p) => { p.tileSizing.columns = mode === 'auto' ? 'auto' : typeof p.tileSizing.columns === 'number' ? p.tileSizing.columns : 4 }) }}><option value="auto">{t('Auto', 'Авто')}</option><option value="fixed">{t('Fixed number', 'Заданное число')}</option></select></label>
+            <fieldset className="choice-field"><legend>{t('Columns', 'Колонки')}</legend><div className="segmented-choices" role="group" aria-label={t('Columns', 'Колонки')}><button type="button" aria-pressed={profile.tileSizing.columns === 'auto'} onClick={() => updateProfile((p) => { p.tileSizing.columns = 'auto' })}>{t('Auto', 'Авто')}</button><button type="button" aria-pressed={profile.tileSizing.columns !== 'auto'} onClick={() => updateProfile((p) => { p.tileSizing.columns = typeof p.tileSizing.columns === 'number' ? p.tileSizing.columns : 4 })}>{t('Fixed number', 'Заданное число')}</button></div></fieldset>
             {profile.tileSizing.columns !== 'auto' && <label>{t('Number of columns', 'Число колонок')}<select aria-label={t('Number of columns', 'Число колонок')} value={profile.tileSizing.columns} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.tileSizing.columns = value }) }}>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select></label>}
             {profile.tileSizing.columns === 'auto' && <p className="muted setting-hint">{t('Auto — the number of columns follows the window width.', 'Авто — число колонок зависит от ширины окна.')}</p>}
             <div className="tile-sizing-preview" aria-label={t('Live preview', 'Предпросмотр')} style={{ '--td-tile-width': (profile.tileSizing.size === 'custom' ? profile.tileSizing.width : profile.tileSizing.size === 'small' ? 72 : profile.tileSizing.size === 'medium' ? 96 : 136) + 'px', '--td-tile-height': (profile.tileSizing.size === 'custom' ? profile.tileSizing.height : profile.tileSizing.size === 'small' ? 82 : profile.tileSizing.size === 'medium' ? 108 : 148) + 'px', '--td-tile-gap': profile.tileSizing.gap + 'px' } as CSSProperties}><span /><span /><span /></div>
@@ -186,9 +192,8 @@ export function Settings({
           {tab === 'appearance' && <section className="stack settings-section">
             <h3>{t('Themes', 'Темы')}</h3>
             <div className="theme-swatches" role="group" aria-label={t('Choose a theme', 'Выберите тему')}>
-              {(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system'] as const).map((mode) => <button type="button" key={mode} aria-pressed={profile.theme.mode === mode} onClick={() => updateProfile((p) => { p.theme.mode = mode })} title={t(...themeLabels[mode])}><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][0] }} /><span style={{ background: themeColors[mode === 'system' ? 'graphite' : mode][2] }} /><small>{t(...themeLabels[mode])}</small></button>)}
+              {(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system', 'custom'] as const).map((mode) => { const colors = mode === 'custom' ? [profile.theme.bg, profile.theme.ink, profile.theme.accent] : themeColors[mode === 'system' ? 'graphite' : mode]; return <button type="button" key={mode} aria-pressed={profile.theme.mode === mode} onClick={() => updateProfile((p) => { p.theme.mode = mode })} title={mode === 'custom' ? t('Custom theme', 'Своя тема') : t(...themeLabels[mode])}><span style={{ background: colors[0] }} /><span style={{ background: colors[2] }} /><small>{mode === 'custom' ? t('Custom', 'Своя') : t(...themeLabels[mode])}</small></button> })}
             </div>
-            <label>{t('Theme', 'Тема')}<select aria-label={t('Theme', 'Тема')} value={profile.theme.mode} onChange={(e) => { const mode = e.target.value as Profile['theme']['mode']; updateProfile((p) => { p.theme.mode = mode }) }}>{(['graphite', 'neon', 'midnight', 'paper', 'light', 'dark', 'system', 'custom'] as const).map((mode) => <option key={mode} value={mode}>{mode === 'custom' ? t('Custom', 'Своя') : t(...themeLabels[mode])}</option>)}</select></label>
             {profile.theme.mode === 'custom' && <div className="form-grid custom-colors">{(['bg', 'ink', 'accent'] as const).map((key, i) => <label key={key}>{[t('Background', 'Фон'), t('Text', 'Текст'), t('Accent', 'Акцент')][i]}<input type="color" value={profile.theme[key]} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.theme[key] = value }) }} /></label>)}</div>}
             <details className="settings-details"><summary>{t('Advanced appearance', 'Дополнительно')}</summary><div className="stack advanced-settings"><label>{t('Borders', 'Рамки')}<input type="color" value={profile.theme.surface?.border ?? '#41506a'} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, border: value } }) }} /></label><label>{t('Transparency', 'Прозрачность')}<input type="range" min="10" max="100" value={profile.theme.surface?.opacity ?? 100} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, opacity: value } }) }} /></label><label>{t('Surface spacing', 'Отступы панелей')}<input type="range" min="0" max="32" value={profile.theme.surface?.padding ?? 14} onChange={(e) => { const value = +e.target.value; updateProfile((p) => { p.theme.surface = { ...p.theme.surface, padding: value } }) }} /></label><Check label={t('Shadows', 'Тени')} value={profile.theme.surface?.shadow ?? false} set={(value) => updateProfile((p) => { p.theme.surface = { ...p.theme.surface, shadow: value } })} /></div></details>
           </section>}
@@ -215,6 +220,7 @@ export function Settings({
           {tab === 'general' && <section className="stack settings-section">
             <h3>{t('General', 'Общие')}</h3>
             <label>{t('Language', 'Язык')}<select aria-label={t('Language', 'Язык')} value={pref.language} onChange={(e) => { const value = e.target.value as 'en' | 'ru'; update((d) => { d.preferences.language = value }) }}><option value="en">English</option><option value="ru">Русский</option></select></label>
+            <label>{t('Text size', 'Размер текста')}<select aria-label={t('Text size', 'Размер текста')} value={pref.textSize ?? 'normal'} onChange={(e) => { const value = e.target.value as 'normal' | 'large' | 'xlarge'; update((d) => { d.preferences.textSize = value }) }}><option value="normal">{t('Normal', 'Обычный')}</option><option value="large">{t('Large', 'Крупный')}</option><option value="xlarge">{t('Extra large', 'Очень крупный')}</option></select></label>
             <h4>{t('Clock and date', 'Часы и дата')}</h4>
             <Check label={t('24-hour clock', '24-часовой формат')} value={pref.hour24} set={(value) => update((d) => { d.preferences.hour24 = value })} />
             {(['time', 'date', 'month', 'weekday'] as const).map((key, i) => <Check key={key} label={[t('Show time', 'Показывать часы'), t('Show day of month', 'Показывать число'), t('Show month', 'Показывать месяц'), t('Show weekday', 'Показывать день недели')][i]} value={profile.showClock && pref.clock[key]} set={(value) => { if (!profile.showClock && value) updateProfile((p) => { p.showClock = true }); update((d) => { d.preferences.clock[key] = value }) }} />)}
@@ -247,6 +253,7 @@ export function Settings({
         <button type="button" disabled={saving} onClick={closeWithoutSaving}>{t('Cancel', 'Отмена')}</button>
         <button type="button" className="primary" disabled={saving} onClick={() => void commit()}>{saving ? t('Saving…', 'Сохранение…') : t('Save', 'Сохранить')}</button>
       </footer>
+      {askLeave && <div className="settings-leave-shade" role="alertdialog" aria-modal="true" aria-labelledby="settings-leave-title"><div className="settings-leave-card"><h3 id="settings-leave-title">{t('Unsaved settings', 'Есть несохранённые настройки')}</h3><p>{t('Save your changes, discard them, or continue editing.', 'Сохранить изменения, отменить их или продолжить настройку.')}</p><div className="settings-leave-actions"><button type="button" className="primary" onClick={() => void commit()}>{t('Save', 'Сохранить')}</button><button type="button" className="danger" onClick={closeWithoutSaving}>{t('Discard changes', 'Отменить правки')}</button><button type="button" onClick={() => setAskLeave(false)}>{t('Continue editing', 'Продолжить настройку')}</button></div></div></div>}
     </Modal>
   )
 }

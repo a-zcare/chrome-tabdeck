@@ -54,6 +54,7 @@ test('profile layout migration keeps chosen layouts and tile data', () => {
   profile.calendarUnderBookmarks = undefined
   profile.calendarMode = undefined
   profile.tileSizing = undefined
+  previous.preferences.textSize = undefined
   const restored = deckSchema.parse(previous)
   assert.equal(restored.profiles[0].layout, 'grid')
   assert.equal(restored.profiles[0].compact, 'list')
@@ -69,6 +70,8 @@ test('profile layout migration keeps chosen layouts and tile data', () => {
     [86, 92, 9],
   )
   assert.equal(restored.profiles[0].showGroups, true)
+  assert.equal(restored.preferences.textSize, undefined)
+  assert.equal(defaults().preferences.textSize, 'normal')
 })
 
 test('legacy Quick Links migrate into profile favorites without URL duplicates', () => {
