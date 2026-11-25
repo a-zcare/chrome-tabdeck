@@ -36,7 +36,7 @@ Top Deck превращает новую вкладку Chrome в компакт
 
 [Галерея скриншотов версии 1.0.6](docs/top-deck/local-workspace), включая интерфейс на русском в окне 420 px.
 
-[Сравнение до и после: шапка, панели, Edit и настройки](docs/top-deck/workspace-polish).
+[Сравнение до и после: обложки, система кнопок, панели, Edit и настройки](docs/top-deck/workspace-controls).
 
 ## Переход с TabDeck 1.3.1
 

@@ -1,3 +1,4 @@
+import { ControlIcon } from './control-icons'
 import { useEffect, useState } from 'react'
 import { extension } from './storage'
 import { safeURL } from './model'
@@ -110,12 +111,14 @@ export function Bookmarks({
     nodes.map((n) =>
       n.url ? (
         <div key={n.id}>{safeURL(n.url) && links(n.title, n.url)}</div>
+      ) : !n.title ? (
+        <div key={n.id}>{branch(n.children ?? [])}</div>
       ) : (
         <section className="bookmark-folder" key={n.id}>
-          <button className="bookmark-folder-toggle" aria-expanded={!n.title || expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
-            <span aria-hidden="true">{!n.title || expanded.includes(n.id) ? '⌄' : '›'}</span>{n.title || t('Folders', 'Папки')}
+          <button className="bookmark-folder-toggle" aria-expanded={expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
+            <ControlIcon name="chevron" />{n.title}
           </button>
-          {editing && n.title && (
+          {editing && (
             <Check
               label={t('Selected folder', 'Выбранная папка')}
               value={folders.includes(n.id)}
@@ -126,7 +129,7 @@ export function Bookmarks({
               }
             />
           )}
-          {(!n.title || expanded.includes(n.id)) && <div className="bookmark-branch">{branch(n.children ?? [])}</div>}
+          {expanded.includes(n.id) && <div className="bookmark-branch">{branch(n.children ?? [])}</div>}
         </section>
       ),
     )

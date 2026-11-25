@@ -1,3 +1,4 @@
+import { ControlIcon } from './control-icons'
 import {
   createContext,
   useContext,
@@ -63,8 +64,8 @@ export function Modal({
     >
       <div className="panel-head">
         <div className="panel-title-stack"><h2>{title}</h2>{subtitle && <small className="muted">{subtitle}</small>}</div>
-        <button autoFocus onClick={close} aria-label={t('Close', 'Закрыть')}>
-          ×
+        <button autoFocus type="button" className="quiet-icon" onClick={close} aria-label={t('Close', 'Закрыть')} title={t('Close', 'Закрыть')}>
+          <ControlIcon name="close" />
         </button>
       </div>
       {children}
@@ -273,7 +274,7 @@ function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
           <span aria-hidden="true">{tile.title.slice(0, 2).toUpperCase()}</span>
         )}
       </span>
-      <span className="tile-label">{tile.caption ?? tile.title}</span>
+      <span className="tile-label"><span className="tile-label-text">{tile.caption ?? tile.title}</span></span>
     </span>
   )
 }

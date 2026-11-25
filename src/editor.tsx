@@ -293,7 +293,7 @@ export function TileEditor({
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        <footer>
+        <footer className="dialog-actions">
           <button
             type="submit"
             className="primary"
@@ -303,8 +303,9 @@ export function TileEditor({
           >
             {t('Save tile', 'Сохранить плитку')}
           </button>
+          <button type="button" onClick={close}>{t('Cancel', 'Отмена')}</button>
           {profile.tiles.some((v) => v.id === tile.id) && (
-            <button type="button" onClick={remove}>
+            <button className="danger" type="button" onClick={remove}>
               {t('Delete tile', 'Удалить плитку')}
             </button>
           )}
@@ -375,12 +376,13 @@ export function GroupEditor({
           value={value.style}
           set={(style) => set({ ...value, style })}
         />
-        <footer>
+        <footer className="dialog-actions">
           <button className="primary">
             {t('Save group', 'Сохранить группу')}
           </button>
+          <button type="button" onClick={close}>{t('Cancel', 'Отмена')}</button>
           {remove && (
-            <button type="button" onClick={remove}>
+            <button className="danger" type="button" onClick={remove}>
               {t('Ungroup tiles', 'Разгруппировать плитки')}
             </button>
           )}
@@ -441,12 +443,13 @@ export function NoteEditor({
           set={setPin}
         />
         {children}
-        <footer>
+        <footer className="dialog-actions">
           <button className="primary">
             {t('Save note', 'Сохранить заметку')}
           </button>
+          <button type="button" onClick={close}>{t('Cancel', 'Отмена')}</button>
           {remove && (
-            <button type="button" onClick={remove}>
+            <button className="danger" type="button" onClick={remove}>
               {t('Delete note', 'Удалить заметку')}
             </button>
           )}

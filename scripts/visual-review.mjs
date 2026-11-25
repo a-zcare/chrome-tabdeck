@@ -71,6 +71,9 @@ try {
     p.tiles.find((tile) => tile.id === 'visual-1').group = 'visual-research'
     p.tiles.find((tile) => tile.id === 'visual-2').group = 'visual-research'
     p.tiles.find((tile) => tile.id === 'visual-3').group = 'visual-research'
+    p.tiles.find((tile) => tile.id === 'visual-1').sizing = { size: 'medium' }
+    p.tiles.find((tile) => tile.id === 'visual-3').sizing = { size: 'small' }
+
     p.tiles.find((tile) => tile.id === 'visual-2').note = 'visual-note'
     p.expandedBookmarks = expanded
     p.panels.find((panel) => panel.id === 'bookmarks').visible = true
@@ -175,6 +178,23 @@ try {
     await page.getByRole('button', { name: 'Применить', exact: true }).click()
     await page.getByRole('dialog', { name: 'Настройки' }).waitFor({ state: 'hidden' })
     await page.screenshot({ path: join(out, 'workspace-420-ru.png'), fullPage: true })
+    if (process.env.TABDECK_LAYOUT_SAMPLES) {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      for (const layout of ['list', 'free']) {
+        await page.evaluate(async (layout) => {
+          const { deck } = await chrome.storage.local.get('deck')
+          const profile = deck.profiles.find((item) => item.id === deck.active)
+          profile.layout = layout
+          profile.theme.mode = 'graphite'
+          deck.preferences.language = 'en'
+          deck.preferences.textSize = 'normal'
+          await chrome.storage.local.set({ deck })
+        }, layout)
+        await page.reload()
+        await page.waitForSelector('.workspace.' + layout + ' .tile')
+        await page.screenshot({ path: join(out, layout + '.png'), fullPage: true })
+      }
+    }
   }
   console.log('Screenshots saved in docs/top-deck from the unpacked built extension.')
 } finally {

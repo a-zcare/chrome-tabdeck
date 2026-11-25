@@ -722,7 +722,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
       animations: 'disabled',
     })
   await page.getByRole('button', { name: 'Skip setup' }).click()
-  await menuAction('Add site')
+  await page.locator('header').getByRole('button', { name: 'Add site', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Add site' })
   await dialog
     .getByLabel('URL', { exact: true })
@@ -1014,16 +1014,16 @@ test('uniform tile sizing temporarily overrides and restores individual sizing',
   await expect(firstTile).toHaveCSS('--td-tile-width', '62px')
   await openSettings()
   await page.getByLabel('Use one size for all tiles').check()
-  await expect(firstTile).toHaveCSS('--td-tile-width', '136px')
+  await expect(firstTile).toHaveCSS('--td-tile-width', '164px')
   await page.getByLabel('Use one size for all tiles').uncheck()
   await expect(firstTile).toHaveCSS('--td-tile-width', '62px')
   await page.getByLabel('Use one size for all tiles').check()
   await page.getByRole('button', { name: 'Apply', exact: true }).click()
   await expect.poll(async () => page.evaluate(async () => (await chrome.storage.local.get('deck') as any).deck.profiles.find((p: any) => p.id === 'work').uniformTiles)).toBe(true)
   await page.reload()
-  await expect.poll(() => page.locator('.tile-wrap').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--td-tile-width').trim())).toBe('136px')
+  await expect.poll(() => page.locator('.tile-wrap').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--td-tile-width').trim())).toBe('164px')
   const restored = await page.locator('.tile-wrap').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--td-tile-width').trim())
-  expect(restored).toBe('136px')
+  expect(restored).toBe('164px')
   const stored = await page.evaluate(async () => { const { deck } = await chrome.storage.local.get('deck') as any; const work=deck.profiles.find((p:any)=>p.id==='work'); return [work.uniformTiles,work.tiles[0].sizing.width,work.tiles[0].url,work.tiles[0].title] })
   expect(stored).toEqual([true,62,'https://github.com','GitHub'])
 })
@@ -1366,6 +1366,7 @@ test('one header settings button in Browse and Edit, across widths and languages
     const gear = page.getByRole('button', { name: scenario.settings, exact: true })
     const edit = page.getByRole('switch', { name: scenario.edit })
     const menu = page.getByRole('button', { name: scenario.menu, exact: true })
+    await expect(page.locator('.topbar .brand strong')).toBeVisible()
     for (const editing of [false, true]) {
       if (editing) { await edit.click(); await expect(edit).toBeChecked() }
       await expect(gear).toHaveCount(1)
@@ -1404,5 +1405,30 @@ test('one header settings button in Browse and Edit, across widths and languages
         await expect(trigger).toBeFocused()
       }
     }
+  }
+})
+
+test('tile controls sit outside artwork and stay usable across layout modes', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  const edit = page.getByRole('switch', { name: 'Edit workspace' })
+  for (const layout of ['Tiles', 'List', 'Free placement']) {
+    await openSettings()
+    await page.getByRole('group', { name: 'Tile layout' }).getByRole('button', { name: layout, exact: true }).click()
+    await page.getByRole('button', { name: 'Apply', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const tile = page.locator('.tile-wrap').filter({ has: page.getByRole('button', { name: 'GitHub', exact: true }) }).first()
+    await expect(tile.locator('.tile-controls')).toHaveCount(0)
+    await edit.click()
+    const controls = tile.locator('.tile-controls')
+    await expect(controls).toBeVisible()
+    const bounds = await tile.evaluate((element) => {
+      const cover = element.querySelector('.tile')!.getBoundingClientRect()
+      const tools = element.querySelector('.tile-controls')!.getBoundingClientRect()
+      return { coverBottom: cover.bottom, controlsTop: tools.top }
+    })
+    expect(bounds.controlsTop).toBeGreaterThanOrEqual(bounds.coverBottom - 1)
+    await page.getByRole('button', { name: 'Cancel edits', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard edits', exact: true }).click()
+    await expect(edit).not.toBeChecked()
   }
 })

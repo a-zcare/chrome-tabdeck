@@ -46,7 +46,9 @@ import { Agenda, CalendarView, Today } from './calendar-ui'
 import { GroupEditor, NoteEditor, TileEditor } from './editor'
 import type { BackupAction } from './transfer-ui'
 import { QuickAdd, SaveTabs, TabSet } from './everyday'
+import { ControlIcon } from './control-icons'
 import './style.css'
+import './workspace-design.css'
 
 const moduleIcon = { bookmarks: 'bookmark', calendar: 'calendar', notes: 'notebook-pen' } as const
 
@@ -722,7 +724,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                     document.getElementById(`module-trigger-${panel.id}`)?.focus()
                     setPanelCollapsed(panel.id, true)
                   }}
-                >×</button>}
+                ><ControlIcon name="close" /></button>}
               </div>}
               {draft && panel.id === 'bookmarks' && profile.bookmarksCollapsed && <button className="rail-expand" onClick={() => updateProfile((p) => {p.bookmarksCollapsed=false})}>{panelName(panel.id,t)} <span>›</span></button>}
               {draft && panel.id === 'calendar' && profile.calendarCollapsed && <button className="rail-expand" onClick={() => updateProfile((p) => {p.calendarCollapsed=false})}>{panelName(panel.id,t)} <span>›</span></button>}
@@ -833,7 +835,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
   const own = working.birthdays.find((b) => b.own)
   const showHeaderProfile = !calendarPage && width >= 720 && pref.showProfilesInHeader !== false && profile.showProfileSwitcher
   return (
-    <main className="app" lang={pref.language} data-theme={profile.theme.mode} data-text-size={pref.textSize ?? 'normal'} style={style}>
+    <main className="app deck-design" lang={pref.language} data-theme={profile.theme.mode} data-text-size={pref.textSize ?? 'normal'} style={style}>
       <header className="topbar">
         <div className="brand" role="img" aria-label="Top Deck">
           <img src="icon.png" alt="" />
@@ -881,16 +883,21 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
               }}
             ><span aria-hidden="true" style={{ maskImage: `url("catalog/icon-${moduleIcon[panel.id]}.svg")` }} /></button>
           })}
-          <button onClick={() => setQuickMenu((open) => !open)} aria-label={t('Workspace actions', 'Действия рабочего пространства')} aria-expanded={quickMenu} title={t('Workspace actions', 'Действия рабочего пространства')} id="top-deck-actions-trigger" className="header-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
-          <button onClick={() => openSettings()} aria-label={t('Settings', 'Настройки')} title={t('Settings', 'Настройки')} id="top-deck-settings-trigger" className="header-icon" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-              <path d="M10 3h4l.5 2.4 1.8 1 2.4-.7 2 3.5-1.8 1.7v2l1.8 1.7-2 3.5-2.4-.7-1.8 1L14 21h-4l-.5-2.6-1.8-1-2.4.7-2-3.5L5.1 13v-2L3.3 9.3l2-3.5 2.4.7 1.8-1L10 3Z"/>
-              <circle cx="12" cy="12" r="3"/>
-            </svg>
+          {!calendarPage && <button type="button" className="header-icon header-add" onClick={() => quick()}
+            title={t('Add site', 'Добавить сайт')} aria-label={t('Add site', 'Добавить сайт')} aria-haspopup="dialog">
+            <ControlIcon name="add" />
+          </button>}
+          <button type="button" onClick={() => setQuickMenu((open) => !open)}
+            aria-label={t('Workspace actions', 'Действия рабочего пространства')} aria-expanded={quickMenu}
+            title={t('Workspace actions', 'Действия рабочего пространства')} id="top-deck-actions-trigger" className="header-icon">
+            <ControlIcon name="more" />
+          </button>
+          <button type="button" onClick={openSettings} aria-label={t('Settings', 'Настройки')} title={t('Settings', 'Настройки')}
+            id="top-deck-settings-trigger" className="header-icon" aria-haspopup="dialog">
+            <ControlIcon name="settings" />
           </button>
           {quickMenu && <div className="quick-menu" role="group" aria-label={t('Workspace actions','Действия рабочего пространства')}>
             {!calendarPage && !showHeaderProfile && <label className="profile-menu-label">{t('Profile','Профиль')}<select value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((p)=><option key={p.id} value={p.id}>{profileName(p)}</option>)}</select></label>}
-            <button onClick={()=>{quick();setQuickMenu(false)}}>{t('Add site','Добавить сайт')}</button>
             {extension && <button onClick={()=>{void quickSave();setQuickMenu(false)}}>{t('Save current page','Сохранить текущую страницу')}</button>}
             {extension && <button onClick={()=>{void saveOpenTabs();setQuickMenu(false)}}>{t('Save open tabs to a group','Сохранить открытые вкладки в группу')}</button>}
             <button onClick={() => { openCalendar(); setQuickMenu(false) }}>{t('Open calendar', 'Открыть календарь')}</button>
@@ -938,7 +945,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                 </button>
               )}
               {extension && <button onClick={() => void saveOpenTabs()}>{t('Save open tabs to a group','Сохранить вкладки в группу')}</button>}
-              <button className="primary" onClick={() => quick()}>
+              <button onClick={() => quick()}>
                 {t('Add site', 'Добавить сайт')}
               </button>
               <button onClick={() => addTile()}>+ {t('Tile', 'Плитка')}</button>
@@ -995,7 +1002,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                   return (
                     <div className="edit-module" key={key}>
                       <div className="edit-module-heading">
-                        <span className="edit-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{key === 'bookmarks' ? <><path d="M3 7h7l2 2h9v10H3z"/><path d="M7 13h10M7 16h7"/></> : key === 'calendar' ? <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></> : <><path d="M7 3h8l5 5v13H7z"/><path d="M15 3v5h5M10 13h7M10 17h7"/></>}</svg></span>
+                        <span className="edit-module-icon" aria-hidden="true"><span className="panel-icon" style={{ maskImage: `url("catalog/icon-${moduleIcon[key]}.svg")` }} /></span>
                         <strong>{label}</strong>
                         <button className="edit-module-switch" type="button" role="switch" aria-checked={panel.visible} aria-label={label + ' · ' + t('Visible', 'Видимость')} onClick={() => togglePanel(key)}>
                           <span className="edit-switch-track" aria-hidden="true"><i /></span>
