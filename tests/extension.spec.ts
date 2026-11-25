@@ -1120,6 +1120,7 @@ test('edit mode modules are profile scoped and persist after reload', async () =
   await mode.selectOption('week')
   await mode.selectOption('month')
   const period = calendar.locator('.calendar-period')
+  await expect(period).toHaveText(/^[A-Za-z]+ \d{4}$/)
   const todayMonth = await period.textContent()
   await calendar.getByRole('button', { name: 'Next period' }).click()
   await expect(period).not.toHaveText(todayMonth!)
