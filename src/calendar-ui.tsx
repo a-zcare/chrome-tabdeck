@@ -260,12 +260,15 @@ export function CalendarSettings({
     to: day.slice(0, 4) + '-12-31',
   })
   const [busy, setBusy] = useState(false)
-  const run = async (fn: () => Promise<unknown>) => {
+  const [googleError, setGoogleError] = useState<string>()
+  const run = async (fn: () => Promise<unknown>, google = false) => {
+    if (google) setGoogleError(undefined)
     setBusy(true)
     try {
       await fn()
     } catch (e) {
-      fail(e)
+      if (google) setGoogleError(e instanceof Error ? e.message : String(e))
+      else fail(e)
     } finally {
       setBusy(false)
     }
@@ -301,12 +304,16 @@ export function CalendarSettings({
   return (
     <div className="stack">
       <h3>Google Calendar</h3>
+      <p role="status">{busy ? t('Working with Google Calendar…', 'Обращение к Google Календарю…')
+        : data.google.calendars.length ? t('Connected', 'Подключён')
+        : globalThis.chrome?.runtime?.getManifest?.().oauth2 ? t('Not connected', 'Не подключён')
+        : t('This build requires a Google OAuth client to connect.', 'Для подключения в этой сборке нужен клиент Google OAuth.')}</p>
       <div className="button-row">
-        <button disabled={busy} onClick={() => void run(connectGoogle)}>
+        <button disabled={busy} onClick={() => void run(connectGoogle, true)}>
           {t('Connect Google', 'Подключить Google')}
         </button>
         {!!data.google.calendars.length && (
-          <button disabled={busy} onClick={() => void run(disconnectGoogle)}>
+          <button disabled={busy} onClick={() => void run(disconnectGoogle, true)}>
             {t('Disconnect and clear cache', 'Отключить и очистить кэш')}
           </button>
         )}
@@ -315,7 +322,7 @@ export function CalendarSettings({
             disabled={busy}
             onClick={() =>
               void run(() =>
-                refreshGoogle({ from: day, to: plus(day, 35) }, pref.zone),
+                refreshGoogle({ from: day, to: plus(day, 35) }, pref.zone), true,
               )
             }
           >
@@ -323,6 +330,7 @@ export function CalendarSettings({
           </button>
         )}
       </div>
+      {googleError && <p role="alert">{t('Google Calendar error', 'Ошибка Google Календаря')} · {googleError}</p>}
       {data.google.calendars.map((c) => (
         <div className="button-row" key={c.id}>
           <Check

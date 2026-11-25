@@ -1042,9 +1042,9 @@ form footer {
 
 /* Compact visual refresh: keep the covers as the visual focus. */
 .app {
-  --surface: color-mix(in srgb, var(--bg), white 4%);
-  --raised: color-mix(in srgb, var(--bg), white 7%);
-  --line: color-mix(in srgb, var(--bg), white 13%);
+  --surface: color-mix(in srgb, var(--bg), var(--ink) 4%);
+  --raised: color-mix(in srgb, var(--bg), var(--ink) 8%);
+  --line: var(--theme-line, color-mix(in srgb, var(--bg), var(--ink) 17%));
   padding-top: 0;
   background: var(--bg);
 }
@@ -1292,7 +1292,6 @@ form footer {
   .top-actions > button { padding: 5px 7px; }
   .edit-switch { min-width: 33px; width: 33px; overflow: hidden; gap: 0; font-size: 0; }
   .edit-switch span { flex: none; }
-  .panels-left.topdeck-rail, .panels-right.topdeck-rail { position: fixed; z-index: 10; top: 53px; right: 8px; bottom: 8px; left: auto; width: min(390px, calc(100vw - 16px)); max-width: none; margin: 0; padding: 8px; overflow: auto; background: color-mix(in srgb,var(--bg),transparent 3%); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 60px #0009; }
   .panels-left .panel, .panels-right .panel { width: 100%; max-width: 100%; max-height: none; }
   .workspace.compact { gap: 8px; }
   .workspace-bar.editing-toolbar { min-width: 0; }
@@ -1338,3 +1337,76 @@ form footer {
 .profile-card-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:9px; background:var(--raised); color:var(--accent); }
 .layout-choice-grid .layout-choice { min-height:88px; border-radius:12px; }
 .layout-choice-grid .layout-choice.selected { border-color:var(--accent); }
+
+/* Settings gallery keeps the workspace preview visible beside the controls. */
+.settings-drawer { width: min(640px, 58vw); }
+.settings-drawer .settings-body { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 18px; }
+.settings-drawer .settings-nav {
+  order: 0;
+  max-height: none;
+  border-inline-end: 1px solid var(--line);
+  padding: 4px 8px 4px 3px;
+}
+.settings-drawer .settings-nav button[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+  border-color: var(--accent);
+}
+.settings-drawer .settings-content { padding-inline: 5px; }
+.sizing-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sizing-choices button { display: grid; justify-items: center; gap: 6px; }
+.size-art { display: grid; place-items: end center; height: 32px; }
+.size-art i { width: 17px; height: 18px; border: 1px solid currentColor; border-radius: 4px; background: color-mix(in srgb, var(--accent) 20%, var(--raised)); }
+.size-medium i { width: 22px; height: 24px; }
+.size-large i { width: 28px; height: 30px; }
+.size-custom i { width: 25px; height: 22px; border-style: dashed; }
+.tile-sizing-preview {
+  display: grid;
+  grid-template-columns: repeat(var(--preview-columns), minmax(0, var(--td-tile-width)));
+  gap: min(8px, var(--td-tile-gap));
+  min-height: 0;
+}
+.tile-sizing-preview span { width: 100%; height: clamp(24px, calc(var(--td-tile-height) / 2), 74px); border-radius: 5px; }
+.theme-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.theme-swatches button { display: grid; grid-template: auto auto / minmax(0, 1fr); min-height: 84px; text-align: start; overflow-wrap: anywhere; }
+.theme-swatches button .theme-art { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-items: end; width: 100%; height: 42px; padding: 12px 5px 5px; }
+.theme-art i { height: 100%; border: 1px solid currentColor; border-radius: 3px; }
+.module-order { display: flex; gap: 5px; }
+.module-order button { flex: 1; }
+.mini-search-scope { max-width: 100%; margin: 4px 0 6px; }
+
+@media (max-width: 719px) {
+  .settings-drawer { width: 100vw; }
+  .settings-drawer .settings-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+  .settings-drawer .settings-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; border: 0; padding: 4px; }
+  .settings-drawer .settings-nav button { min-height: 40px; white-space: normal; padding: 4px; font-size: calc(12px * var(--td-font-scale)); overflow-wrap: anywhere; }
+  .settings-nav-chevron { display: none; }
+}
+
+
+.edit-switch b { font-weight: inherit; }
+.mobile-modules { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 12px; }
+.mobile-modules:empty { display: none; }
+.mobile-modules :is(.panels-left, .panels-right) { display: flex; flex-direction: row; flex-wrap: wrap; max-width: none; gap: 6px; margin: 0; }
+@media (min-width: 390px) and (max-width: 719px) {
+  .topbar .brand strong { display: inline; }
+  .topbar .edit-switch { width: auto; min-width: 54px; gap: 5px; font-size: 12px; }
+}
+@media (max-width: 389px) {
+  .topbar .edit-switch b { display: none; }
+}
+
+.app[data-theme="paper"] {
+  --surface: #faf8f1;
+  --raised: #eae6d9;
+  --line: var(--theme-line, #c9c0ae);
+}
+@media (max-width: 500px) {
+  .app[data-text-size="xlarge"] .settings-drawer .settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-drawer .settings-footer { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .settings-drawer .settings-footer button { padding-inline: 9px; }
+}
+.calendar-widget .calendar-mode { justify-self: start; min-height: 30px; padding: 3px 7px; }
+.calendar-widget .calendar-period { overflow: visible; white-space: normal; }
+@media (max-width: 459px) {
+  .app:is([lang="ru"], [data-text-size="xlarge"]) .topbar .brand strong { display: none; }
+}

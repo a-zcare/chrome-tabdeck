@@ -79,7 +79,15 @@ export function Bookmarks({
   const t = useText()
   const [query, setQuery] = useState('')
   const [pinned, setPinned] = useState(false)
-  const list = flatten(data.tree).filter(
+  const displayedFolders = new Set(folders)
+  const prune = (nodes: Node[]): Node[] => nodes.flatMap((node) => {
+    if (displayedFolders.has(node.id)) return [node]
+    const children = prune(node.children ?? [])
+    return children.length ? [{ ...node, children }] : []
+  })
+  const selectedTree = !editing && folders.length ? prune(data.tree) : []
+  const visibleTree = selectedTree.length ? selectedTree : data.tree
+  const list = flatten(visibleTree).filter(
     (n) =>
       (!editing || !pinned || n.path.some((id) => folders.includes(id))) &&
       (n.title + ' ' + n.url).toLowerCase().includes(query.toLowerCase()),
@@ -144,7 +152,7 @@ export function Bookmarks({
       />}
       {query || (editing && pinned)
         ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
-        : branch(data.tree)}
+        : branch(visibleTree)}
     </div>
   )
 }
