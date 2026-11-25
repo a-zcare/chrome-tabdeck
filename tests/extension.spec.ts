@@ -355,6 +355,7 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
 })
 test('live holiday responses for Latvia and Estonia appear together offline', async () => {
   test.skip(!process.env.TABDECK_LIVE_HOLIDAYS, 'External smoke test')
+  await page.getByRole('button', { name: 'Skip setup' }).click()
   await openSettings()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Calendar', exact: true }).click()
@@ -368,9 +369,16 @@ test('live holiday responses for Latvia and Estonia appear together offline', as
   await expect(dialog.getByText(/EE 2026, LV 2026/)).toBeVisible({
     timeout: 30000,
   })
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
+  const visibility = page.getByRole('switch', { name: 'Calendar · Visible' })
+  if (await visibility.getAttribute('aria-checked') === 'false') await visibility.click()
+  await page.getByRole('button', { name: 'Save edits' }).click()
+  await expect(page.getByRole('switch', { name: 'Edit workspace' })).not.toBeChecked()
   await context.setOffline(true)
-  const calendarToggle=page.getByRole('button',{name:'Calendar',exact:true});if(await calendarToggle.getAttribute('aria-pressed')!=='true')await calendarToggle.click()
+  const calendarToggle = page.locator('.topbar').getByRole('button', { name: 'Calendar', exact: true })
+  if (await calendarToggle.getAttribute('aria-expanded') === 'false') await calendarToggle.click()
   await page.getByRole('button', { name: /Expand calendar/ }).click()
   await page.getByLabel('Calendar date').fill('2026-12-25')
   await page.getByLabel('View', { exact: true }).selectOption('day')
