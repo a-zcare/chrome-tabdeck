@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -45,6 +46,8 @@ import { GroupEditor, NoteEditor, TileEditor } from './editor'
 import type { Format } from './import-source'
 import { QuickAdd, SaveTabs, TabSet } from './everyday'
 import './style.css'
+
+const moduleIcon = { bookmarks: 'bookmark', calendar: 'calendar', notes: 'notebook-pen' } as const
 
 const params = new URLSearchParams(location.search)
 const side = params.has('side')
@@ -224,7 +227,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
     [],
   )
   const bookmarks = useBookmarks(fail)
-  const links = flatten(bookmarks.tree)
+  const links = useMemo(() => flatten(bookmarks.tree), [bookmarks.tree])
   const close = () => setDialog(undefined)
   const closeSettings = () => {
     setSettingsPreview(undefined)
@@ -611,19 +614,24 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
         />
       )
     const group = profile.groups.find((item) => item.id === profile.notesGroup)
+    const filter = profile.noteFilter ?? { source: 'all', tag: '' }
+    const tags = [...new Set(working.notes.flatMap((note) => note.tags))].sort()
+    const linkedNotes = new Set<string>()
     const groupNotes = new Set<string>()
     const noteLogos = new Map<string, string>()
     for (const tile of profile.tiles) {
       if (!tile.note) continue
+      linkedNotes.add(tile.note)
       if (group && tile.group === group.id) groupNotes.add(tile.note)
       if (!noteLogos.has(tile.note) && safeURL(tile.url)) {
         const logo = suggestLogo(tile.url)
         if (logo) noteLogos.set(tile.note, logo.id)
       }
     }
-    const notes = group
-      ? working.notes.filter((note) => note.id === group.note || groupNotes.has(note.id))
-      : working.notes
+    const notes = working.notes.filter((note) =>
+      (!group || note.id === group.note || groupNotes.has(note.id)) &&
+      (!filter.tag || note.tags.includes(filter.tag)) &&
+      (filter.source === 'all' || linkedNotes.has(note.id) === (filter.source === 'linked')))
     return (
       <div className="stack">
         {draft && <>
@@ -638,8 +646,26 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
               {profile.groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </div>
+          <details>
+            <summary>{t('Note sources and tags', 'Источники и теги заметок')}</summary>
+            <label>{t('Source', 'Источник')}<select value={filter.source} onChange={(event) => {
+              const source = event.target.value as typeof filter.source
+              updateProfile((item) => { item.noteFilter = { ...filter, source } })
+            }}>
+              <option value="all">{t('All notes', 'Все заметки')}</option>
+              <option value="linked">{t('Linked to tiles in this profile', 'Связанные с плитками профиля')}</option>
+              <option value="standalone">{t('Other notes', 'Остальные заметки')}</option>
+            </select></label>
+            <label>{t('Tag', 'Тег')}<select value={filter.tag} onChange={(event) => {
+              const tag = event.target.value
+              updateProfile((item) => { item.noteFilter = { ...filter, tag } })
+            }}>
+              <option value="">{t('All tags', 'Все теги')}</option>
+              {[...new Set([...tags, filter.tag])].filter(Boolean).map((tag) => <option key={tag}>{tag}</option>)}
+            </select></label>
+          </details>
         </>}
-        {group && !notes.length && <p className="muted">{t('No notes in this group', 'В этой группе нет заметок')}</p>}
+        {!notes.length && <p className="muted">{t('No notes to show', 'Нет заметок для отображения')}</p>}
         {notes.map((note) => {
           const logo = noteLogos.get(note.id)
           return (
@@ -664,23 +690,29 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
       </div>
     )
   }
+  const visiblePanels = profile.tilesOnly || focus || !profile.showPanels
+    ? []
+    : orderedPanels(profile).filter((panel) => panel.visible)
+  const opensAsOverlay = (panel: Profile['panels'][number]) => width < 720 || panel.side === 'overlay'
+  const isCollapsed = (key: Panel) => key === 'bookmarks'
+    ? profile.bookmarksCollapsed
+    : key === 'calendar' && profile.calendarCollapsed
+  const toggleCollapsed = (key: Panel) => updateProfile((item) => {
+    if (key === 'bookmarks') item.bookmarksCollapsed = !item.bookmarksCollapsed
+    if (key === 'calendar') item.calendarCollapsed = !item.calendarCollapsed
+  })
   const renderPanels = (sideName: Profile['panels'][number]['side']) => {
-    if (profile.tilesOnly || focus || !profile.showPanels) return null
-    const entries = orderedPanels(profile).filter(
-      (p) => p.visible && p.side === sideName,
-    )
+    const entries = visiblePanels.filter((panel) => panel.side === sideName && !opensAsOverlay(panel))
     if (!entries.length) return null
     return (
         <div className={`panels panels-${sideName} ${sideName === 'right' && width >= 720 ? 'topdeck-rail' : ''}`}>
-        {entries.map((panel) =>
-          panel.side === 'overlay' || (width < 720 && (panel.side === 'left' || panel.side === 'right')) ? (
-            <button key={panel.id} aria-haspopup="dialog" onClick={(event) => { overlayTrigger.current = event.currentTarget; setOverlay(panel.id) }}>
-              {panelName(panel.id, t)}
-            </button>
-          ) : (
+        {entries.map((panel) => (
             <aside
               className="panel"
               key={panel.id}
+              id={`module-${panel.id}`}
+              tabIndex={-1}
+              hidden={!draft && isCollapsed(panel.id)}
               aria-label={panelName(panel.id, t)}
               style={{ '--panel-size': panel.size + 'px' } as CSSProperties}
             >
@@ -829,6 +861,30 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
               openEvent={(entry) => setDialog({ kind: 'event', entry })} actions={actions} fail={fail} />}
         <div className="top-actions">
           {!calendarPage && <button className={`edit-switch ${draft?'is-editing':''}`} type="button" role="switch" aria-checked={!!draft} aria-label={t('Edit workspace', 'Редактирование')} onClick={draft ? requestLeaveEditing : beginEditing}><span aria-hidden="true" /><b>{t('Edit','Правки')}</b></button>}
+          {!calendarPage && visiblePanels.map((panel) => {
+            const label = panelName(panel.id, t)
+            const popup = opensAsOverlay(panel)
+            return <button
+              key={panel.id}
+              className="module-trigger"
+              type="button"
+              aria-label={label}
+              title={label}
+              aria-haspopup={popup ? 'dialog' : undefined}
+              aria-controls={popup ? undefined : `module-${panel.id}`}
+              aria-expanded={popup ? activeOverlay === panel.id : panel.id === 'notes' ? undefined : !isCollapsed(panel.id)}
+              onClick={(event) => {
+                if (popup) {
+                  overlayTrigger.current = event.currentTarget
+                  setOverlay(panel.id)
+                } else if (panel.id === 'notes') {
+                  document.getElementById('module-notes')?.focus()
+                } else {
+                  toggleCollapsed(panel.id)
+                }
+              }}
+            ><span aria-hidden="true" style={{ maskImage: `url("catalog/icon-${moduleIcon[panel.id]}.svg")` }} /></button>
+          })}
           <button onClick={() => setQuickMenu((open) => !open)} aria-label={t('Workspace actions', 'Действия рабочего пространства')} aria-expanded={quickMenu} title={t('Workspace actions', 'Действия рабочего пространства')} id="top-deck-actions-trigger">⋯</button>
           <button onClick={() => openSettings()} aria-label={t('Settings', 'Настройки')} title={t('Settings', 'Настройки')} id="top-deck-settings-trigger">⚙</button>
           {quickMenu && <div className="quick-menu" role="group" aria-label={t('Workspace actions','Действия рабочего пространства')} onKeyDown={(event)=>{if (event.key === 'Escape') { setQuickMenu(false); document.getElementById('top-deck-actions-trigger')?.focus() }}}>
@@ -982,11 +1038,6 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
             </section>
           )}
           {renderPanels('top')}
-          {renderPanels('overlay')}
-          {width < 720 && <div className="mobile-modules">
-            {renderPanels('left')}
-            {renderPanels('right')}
-          </div>}
           <div className="workspace-body">
             {!compact && renderPanels('left')}
             <div className="workspace-main">
@@ -1158,11 +1209,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
       )}
       {activeOverlay &&
         !dialog &&
-        !profile.tilesOnly &&
-        !focus &&
-        profile.panels.some(
-          (p) => p.id === activeOverlay && p.visible && (p.side === 'overlay' || (width < 720 && (p.side === 'left' || p.side === 'right'))),
-        ) && (
+        visiblePanels.some((panel) => panel.id === activeOverlay && opensAsOverlay(panel)) && (
           <Modal
             size={profile.panels.find((p) => p.id === activeOverlay)?.size}
             title={panelName(activeOverlay, t)}

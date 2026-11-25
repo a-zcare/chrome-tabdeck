@@ -26,7 +26,7 @@ const profileLabel = (profile: Profile, t: ReturnType<typeof useText>) => {
 }
 const sectionFor = (value?: string) => ({
   appearance: 'appearance', panels: 'sidebar', general: 'appearance', transfer: 'import',
-  about: 'help', calendar: 'calendar',
+  calendar: 'calendar',
 }[value ?? ''] ?? value ?? 'layout')
 
 export function Settings({
@@ -179,6 +179,7 @@ export function Settings({
     ['calendar', t('Calendar', 'Календарь')],
     ['import', t('Import & backup', 'Импорт и копии')],
     ['help', t('Help', 'Помощь')],
+    ['about', t('About', 'О расширении')],
   ] as const
 
   return (
@@ -268,7 +269,12 @@ export function Settings({
 
           {tab === 'import' && <section className="stack settings-section"><h3>{t('Import & backup', 'Импорт и копии')}</h3><p>{t('Import nightTab and supported bookmark formats, export a full backup or restore one with a preview.', 'Импортируйте nightTab и поддерживаемые форматы закладок, экспортируйте резервную копию или восстановите её после предпросмотра.')}</p><button className="primary" type="button" onClick={openTransfer}>{t('Open import & backup', 'Открыть импорт и копии')}</button></section>}
 
-          {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p><details><summary>{t('About Top Deck', 'О Top Deck')}</summary><p>{t('Compact local workspace for your Chrome new tab. No account or server is required.', 'Компактное локальное пространство для новой вкладки Chrome. Аккаунт и сервер не нужны.')}</p></details></section>}
+          {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p></section>}
+          {tab === 'about' && <section className="stack settings-section">
+            <h3>{t('About Top Deck', 'О Top Deck')}</h3>
+            <p>{t('A local workspace for your Chrome new tab.', 'Локальное рабочее пространство для новой вкладки Chrome.')}</p>
+            <p className="muted">{t('Version', 'Версия')} {globalThis.chrome?.runtime?.getManifest?.().version}</p>
+          </section>}
         </div>
       </div>
       <footer className="settings-footer">

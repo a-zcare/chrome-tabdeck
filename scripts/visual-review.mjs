@@ -1,11 +1,11 @@
 import { chromium } from '@playwright/test'
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
 const out = resolve(process.env.TABDECK_SCREENSHOT_DIR ?? 'docs/top-deck')
 await mkdir(out, { recursive: true })
-const root = join(tmpdir(), 'top-deck-visual-' + Date.now())
+const root = await mkdtemp(join(tmpdir(), 'top-deck-visual-'))
 const ext = join(root, 'extension')
 await cp(resolve('dist'), ext, { recursive: true })
 const manifestPath = join(ext, 'manifest.json')
@@ -49,13 +49,25 @@ try {
       ['Музыка для сосредоточенной работы', 'https://music.youtube.com', 'youtubemusic.webp'],
     ]
     const [template] = p.tiles
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: deck.preferences.zone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    const [year, month, day] = today.split('-').map(Number)
+    deck.birthdays.push({ id: 'visual-birthday', name: 'Alex Rivera', year, month, day, remind: false, own: false })
+    deck.notes.push({
+      id: 'visual-note',
+      title: 'Подготовка материалов к следующей встрече команды',
+      body: 'Собрать вопросы и открыть проект в Figma.',
+      tags: ['research'],
+    })
     for (const [index, [title, url, image]] of extras.entries())
       p.tiles.push({ ...structuredClone(template), id: `visual-${index}`, title, url, image: { gallery: image }, pos: { x: index * 2, y: 0, w: 2, h: 2 } })
     p.groups[0].name = 'Рабочие инструменты'
     p.groups.push({ id: 'visual-research', name: 'Планирование и исследования', collapsed: false, style: {}, pos: { x: 0, y: 8, w: 12, h: 5 } })
     p.tiles.find((tile) => tile.id === 'visual-1').group = 'visual-research'
     p.tiles.find((tile) => tile.id === 'visual-2').group = 'visual-research'
-    p.tiles.find((tile) => tile.id === 'visual-3').group = undefined
+    p.tiles.find((tile) => tile.id === 'visual-3').group = 'visual-research'
+    p.tiles.find((tile) => tile.id === 'visual-2').note = 'visual-note'
     p.expandedBookmarks = expanded
     p.panels.find((panel) => panel.id === 'bookmarks').visible = true
     p.panels.find((panel) => panel.id === 'calendar').visible = true
@@ -68,7 +80,6 @@ try {
   }, folder)
   await page.reload()
   await page.waitForSelector('.workspace .tile')
-  await page.screenshot({ path: join(out, 'compact.png'), fullPage: true })
   await page.locator('.topdeck-rail').screenshot({ path: join(out, 'calendar-under-bookmarks.png') })
   await page.screenshot({ path: join(out, 'compact-1440.png'), fullPage: true })
   await page.setViewportSize({ width: 1024, height: 768 })
@@ -91,8 +102,11 @@ try {
   await search.fill('')
   await page.getByRole('switch', { name: 'Edit workspace' }).click()
   await page.getByRole('button', { name: 'Save edits' }).waitFor()
+  await page.getByRole('switch', { name: 'Notes · Visible' }).click()
+  await page.getByRole('group', { name: 'Notes · Side' }).getByRole('button', { name: 'Left' }).click()
   await page.screenshot({ path: join(out, 'editing.png'), fullPage: true })
   await page.getByRole('button', { name: 'Save edits' }).click()
+  await page.getByRole('switch', { name: 'Edit workspace' }).waitFor()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('heading', { name: 'Tiles & grid' }).waitFor()
   await page.screenshot({ path: join(out, 'settings-layout-en.png') })
@@ -124,8 +138,11 @@ try {
   await page.screenshot({ path: join(out, 'settings-layout-ru.png') })
   await page.setViewportSize({ width: 420, height: 860 })
   await page.screenshot({ path: join(out, 'settings-narrow-ru.png') })
-  await page.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await page.getByRole('button', { name: 'Применить', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Настройки' }).waitFor({ state: 'hidden' })
+  await page.screenshot({ path: join(out, 'workspace-420-ru.png'), fullPage: true })
   console.log('Screenshots saved in docs/top-deck from the unpacked built extension.')
 } finally {
   await context.close()
+  await rm(root, { recursive: true, force: true })
 }

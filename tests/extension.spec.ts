@@ -519,9 +519,9 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     ),
   ).toBe(false)
   await menuAction('Edit tiles')
-  await page
-    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
-    .click()
+  const actions = () => page.getByLabel('Tile actions · GitHub', { exact: true })
+  await actions().click()
+  await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Tile appearance' })
   const search = dialog.getByLabel('Search artwork')
   await expect(search).toBeVisible()
@@ -560,9 +560,8 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
       .locator('.picture img'),
   ).toHaveAttribute('src', 'gallery/github.webp')
 
-  await page
-    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
-    .click()
+  await actions().click()
+  await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
   await dialog.getByRole('button', { name: 'My pictures', exact: true }).click()
   await dialog.getByLabel('Place picture on').selectOption('background')
   const svg = Buffer.from(
@@ -625,9 +624,8 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
   await expect(
     page.getByRole('button', { name: 'Gmail', exact: true }).locator('img'),
   ).toHaveAttribute('src', 'gallery/gmail.webp')
-  await page
-    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
-    .click()
+  await actions().click()
+  await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
   await dialog
     .getByRole('button', { name: 'Suggested: GitHub', exact: true })
     .click()
@@ -697,9 +695,8 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     .toBeGreaterThan(0)
   await page.setViewportSize({ width: 390, height: 790 })
   await menuAction('Edit tiles')
-  await page
-    .getByRole('button', { name: 'Appearance · GitHub', exact: true })
-    .click()
+  await actions().click()
+  await actions().locator('..').getByRole('button', { name: 'Appearance', exact: true }).click()
   const narrow = page.getByRole('dialog', { name: 'Tile appearance' })
   const narrowSearch = narrow.getByLabel('Search artwork')
   await expect(narrowSearch).toBeVisible()
@@ -817,6 +814,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
   await page.getByRole('button', { name: 'Undo tile removal' }).click()
   await expect(tile).toBeVisible()
   await page.getByRole('button', { name: 'Save edits' }).click()
+  await page.getByLabel(/^Group actions ·/).first().click()
   await page.getByRole('button', { name: 'Open tab set' }).click()
   const tabs = page.getByRole('dialog', { name: 'Open tab set' })
   await expect(tabs.getByText('Tabs to open: 6')).toBeVisible()
@@ -1132,6 +1130,7 @@ test('edit mode modules are profile scoped and persist after reload', async () =
   await mode.selectOption('week')
   await mode.selectOption('month')
   const period = calendar.locator('.calendar-period')
+  await expect(period).toHaveText(/^[A-Za-z]+ \d{4}$/)
   const todayMonth = await period.textContent()
   await calendar.getByRole('button', { name: 'Next period' }).click()
   await expect(period).not.toHaveText(todayMonth!)
@@ -1287,7 +1286,9 @@ test('notes show site and fallback icons and keep group choice per profile acros
   await expect(notes().getByRole('button', { name: 'Loose note', exact: true })).toHaveCount(0)
   await menuAction('Edit tiles')
   await expect(filter()).toHaveValue('research')
-  await page.locator('.group').filter({ has: page.getByRole('heading', { name: 'Research' }) }).getByRole('button', { name: 'Edit', exact: true }).click()
+  const researchActions = page.getByLabel('Group actions · Research', { exact: true })
+  await researchActions.click()
+  await researchActions.locator('..').getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Ungroup tiles' }).click()
   await expect(filter()).toHaveValue('')
   await expect(notes().getByRole('button', { name: 'Loose note', exact: true })).toBeVisible()
@@ -1331,4 +1332,33 @@ test('standard ZIP explains the owner OAuth prerequisite', async () => {
   await expect(page.getByText('This build requires a Google OAuth client to connect.')).toBeVisible()
   await page.getByRole('button', { name: 'Connect Google', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Configure the OAuth client in the release manifest first.')
+})
+
+test('mini search returns focus and Cancel edits keeps the stored workspace', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  const gear = page.getByRole('button', { name: 'Settings', exact: true })
+  await gear.focus()
+  await page.keyboard.press('/')
+  const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await expect(search).toBeFocused()
+  await search.fill('github')
+  await page.keyboard.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', /-0$/)
+  await page.getByLabel('Search source', { exact: true }).focus()
+  await page.keyboard.press('Escape')
+  await expect(gear).toBeFocused()
+
+  const edit = page.getByRole('switch', { name: 'Edit workspace' })
+  await edit.click()
+  await page.getByRole('switch', { name: 'Notes · Visible' }).click()
+  await expect(page.locator('.topbar').getByRole('button', { name: 'Notes', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel edits' }).click()
+  await page.getByRole('button', { name: 'Discard edits' }).click()
+  await expect(edit).not.toBeChecked()
+  await expect(page.locator('.topbar').getByRole('button', { name: 'Notes', exact: true })).toHaveCount(0)
+
+  await openSettings()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'About', exact: true }).click()
+  const version = await page.evaluate(() => chrome.runtime.getManifest().version)
+  await expect(page.getByText('Version ' + version)).toBeVisible()
 })

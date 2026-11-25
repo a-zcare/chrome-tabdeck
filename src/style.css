@@ -910,12 +910,7 @@ form footer {
 .list .layered {
   min-height: 60px;
 }
-.tile-appearance-action {
-  margin-top: 3px;
-  padding: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+
 .layered.shape-circle {
   border-radius: 50%;
 }
@@ -1274,7 +1269,6 @@ form footer {
 .workspace.editing { gap: 10px; }
 .compact.editing .group { padding-top: 9px; }
 .compact.editing .tile-wrap { position: relative; }
-.compact.editing .tile-appearance-action { position: absolute; z-index: 3; top: 3px; right: 3px; display: grid; place-items: center; width: 21px; height: 21px; min-height: 21px; padding: 0; border-radius: 50%; font-size: 12px; opacity: .9; box-shadow: 0 2px 8px #0006; }
 .compact.editing .tile-wrap > .position { position: absolute; z-index: 3; right: 3px; bottom: 28px; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--bg), transparent 5%); }
 .compact.editing .position label { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 8px; }
 .compact.editing .position input { width: 25px; height: 19px; padding: 1px 2px; font-size: 9px; }
@@ -1388,9 +1382,6 @@ form footer {
 
 
 .edit-switch b { font-weight: inherit; }
-.mobile-modules { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 12px; }
-.mobile-modules:empty { display: none; }
-.mobile-modules :is(.panels-left, .panels-right) { display: flex; flex-direction: row; flex-wrap: wrap; max-width: none; gap: 6px; margin: 0; }
 @media (min-width: 390px) and (max-width: 719px) {
   .topbar .brand strong { display: inline; }
   .topbar .edit-switch { width: auto; min-width: 54px; gap: 5px; font-size: 12px; }
@@ -1414,3 +1405,93 @@ form footer {
 @media (max-width: 459px) {
   .app:is([lang="ru"], [data-text-size="xlarge"]) .topbar .brand strong { display: none; }
 }
+
+.topbar .module-trigger {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  padding-inline: 0;
+  color: var(--muted);
+}
+.module-trigger span {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+.module-trigger:hover, .module-trigger[aria-expanded="true"] { color: var(--accent); }
+.panels .panel[hidden] { display: none; }
+
+@media (max-width: 719px) {
+  .topbar .compact-clock { display: none; }
+  .topbar:has(.module-trigger) .profile-switcher { display: none; }
+}
+@media (max-width: 385px) {
+  .topbar .module-trigger { width: 28px; }
+}
+
+.search-box .search-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  position: relative;
+}
+.search-icon::before, .search-icon::after {
+  position: absolute;
+  content: "";
+}
+.search-icon::before {
+  inset: 1px 4px 4px 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.search-icon::after {
+  inset: 11px 0 auto auto;
+  width: 6px;
+  height: 1.5px;
+  transform: rotate(45deg);
+  background: currentColor;
+}
+
+.entry-actions { position: relative; width: max-content; }
+.entry-actions > summary {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-height: 32px;
+  color: var(--muted);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+.entry-actions > summary:hover, .entry-actions[open] > summary {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.entry-actions-pop {
+  position: absolute;
+  z-index: 9;
+  inset: calc(100% + 4px) 0 auto auto;
+  display: grid;
+  gap: 4px;
+  min-width: max-content;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px #0004;
+}
+.editing .tile-wrap { position: relative; }
+.tile-wrap > .entry-actions {
+  position: absolute;
+  z-index: 3;
+  inset: 4px 4px auto auto;
+}
+.tile-wrap > .entry-actions[open], .group:has(.entry-actions[open]) { z-index: 8; }
+.tile-wrap > .entry-actions > summary { width: 26px; min-height: 26px; }
+.tile-wrap > .entry-actions > .entry-actions-pop { max-width: max-content; }

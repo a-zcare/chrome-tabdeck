@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent, type CSSProperties } from 'react'
+import { useMemo, useState, type DragEvent, type CSSProperties, type ReactNode, useRef } from 'react'
 import type { Group, Profile, Tile } from './model'
 import { Check, Cover, colors, useText } from './ui'
 const styleFor = (value: Tile['pos']): CSSProperties => ({
@@ -21,6 +21,32 @@ type Props = {
   editAppearance: (tile: Tile) => void
   bulkApply: (ids: string[], change: { group: string; tag: string; fill: string; border: string }) => void
 }
+function EntryActions({ label, children }: { label: string; children: ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
+  const dismiss = () => {
+    if (menu.current) menu.current.open = false
+  }
+  return <details ref={menu} className="entry-actions"
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) dismiss()
+    }}
+    onKeyDown={(event) => {
+      if (event.key !== 'Escape' || !menu.current?.open) return
+      event.stopPropagation()
+      event.preventDefault()
+      trigger.current?.focus()
+      dismiss()
+    }}>
+    <summary ref={trigger} aria-label={label} title={label}>⋯</summary>
+    <div className="entry-actions-pop" onClick={(event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('button')) return
+      trigger.current?.focus()
+      dismiss()
+    }}>{children}</div>
+  </details>
+}
+
 export function Workspace({
   profile,
   edit,
@@ -222,19 +248,24 @@ export function Workspace({
       {edit && selectMode && <Check label={tile.title} value={selected.has(tile.id)} set={(on)=>setSelected((old)=>{const next=new Set(old);if(on)next.add(tile.id);else next.delete(tile.id);return next})}/>}
       {edit && (
         <>
-          <button
-            className="tile-appearance-action"
-            aria-label={t('Appearance', 'Оформление') + ' · ' + tile.title}
-            title={t('Appearance', 'Оформление')}
-            onClick={() => editAppearance(tile)}
-          >
-            ✎
-          </button>
+          <EntryActions label={t('Tile actions', 'Действия с плиткой') + ' · ' + tile.title}>
+            <button onClick={() => editTile(tile)}>{t('Edit tile', 'Изменить плитку')}</button>
+            <button onClick={() => editAppearance(tile)}>{t('Appearance', 'Оформление')}</button>
+          </EntryActions>
           {position(tile, 'tile')}
         </>
       )}
     </div>
   )
+  const groupActions = (group: Group, members: Tile[]) => {
+    const hasLinks = members.some((tile) => tile.url)
+    if (!hasLinks && !group.note && !edit) return null
+    return <EntryActions label={t('Group actions', 'Действия с группой') + ' · ' + group.name}>
+      {hasLinks && <button onClick={() => openSet(group)}>{t('Open tab set', 'Открыть набор вкладок')}</button>}
+      {group.note && <button onClick={() => note(group.note!)}>{t('Note', 'Заметка')}</button>}
+      {edit && <button onClick={() => editGroup(group)}>{t('Edit', 'Изменить')}</button>}
+    </EntryActions>
+  }
   const groupView = (g: Group) => {
     const members = tileGroups.get(g.id) ?? []
     const tiles = focus ? members.filter(visible) : members
@@ -242,9 +273,9 @@ export function Workspace({
     if (!profile.showGroups) return null
     return <section className="group" key={g.id} style={{...colors(g.style), ...sizingStyle(g.sizing), ...(layout === 'free' ? styleFor(g.pos) : {})}} onDragOver={dragover} onDrop={(e) => drop(e, g.id, g.id, 'group')} onDragEnd={() => setDrag(undefined)}>
       <header className="panel-head"><h2 draggable={edit} onDragStart={(e) => lift(e, { type: 'group', id: g.id })}>{g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}</h2>
-        <div className="button-row">{members.some((tile) => tile.url) && <button onClick={() => openSet(g)}>{t('Open tab set', 'Открыть набор вкладок')}</button>}{g.note && <button onClick={() => note(g.note!)}>{t('Note', 'Заметка')}</button>}
+        <div className="button-row">
           <button aria-expanded={!g.collapsed} aria-label={g.collapsed ? t('Expand group', 'Развернуть группу') : t('Collapse group', 'Свернуть группу')} onClick={() => update((p) => {const entry = p.groups.find((v) => v.id === g.id);if (entry) entry.collapsed = !entry.collapsed})}>{g.collapsed ? '›' : '⌄'}</button>
-          {edit && <button onClick={() => editGroup(g)}>{t('Edit', 'Изменить')}</button>}</div></header>
+          {groupActions(g, members)}</div></header>
       {edit && position(g, 'group')}{(!g.collapsed || focus) && <div className="group-items" style={sizingStyle(g.sizing)}>{tiles.map((tile) => tileView(tile, g))}</div>}
     </section>
   }
@@ -287,16 +318,6 @@ export function Workspace({
                 {g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}
               </h2>
               <div className="button-row">
-                {members.some((tile) => tile.url) && (
-                  <button onClick={() => openSet(g)}>
-                    {t('Open tab set', 'Открыть набор вкладок')}
-                  </button>
-                )}
-                {g.note && (
-                  <button onClick={() => note(g.note!)}>
-                    {t('Note', 'Заметка')}
-                  </button>
-                )}
                 <button
                   aria-expanded={!g.collapsed}
                   aria-label={
@@ -313,11 +334,7 @@ export function Workspace({
                 >
                   {g.collapsed ? '+' : '−'}
                 </button>
-                {edit && (
-                  <button onClick={() => editGroup(g)}>
-                    {t('Edit', 'Изменить')}
-                  </button>
-                )}
+                {groupActions(g, members)}
               </div>
             </header>
             {edit && position(g, 'group')}

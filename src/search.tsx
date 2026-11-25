@@ -64,6 +64,7 @@ export function Search({
   const t = useText(),
     uid = useId(),
     input = useRef<HTMLInputElement>(null);
+  const previousFocus = useRef<HTMLElement>(null);
   const [query, setQuery] = useState(
       () => new URLSearchParams(location.search).get("search") ?? "",
     ),
@@ -104,23 +105,25 @@ export function Search({
         .trim()
         .toLocaleLowerCase()
     : queryText;
-  const match = (value: string) =>
-    !needle ||
-    needle
-      .split(/\s+/)
-      .every((word) => value.toLocaleLowerCase().includes(word));
+  const commandWords = needle.split(/\s+/).filter(Boolean);
+  const containsWords = (value: string, words: string[]) => {
+    if (!words.length) return true;
+    const lower = value.toLocaleLowerCase();
+    return words.every((word) => lower.includes(word));
+  };
+  const wordsBySource = new Map<SearchSource, string[]>();
   const matchFor = (value: string, source: SearchSource) => {
-    const words = [parsed.terms?.[source], parsed.text]
-      .filter(Boolean)
-      .join(" ")
-      .trim()
-      .toLocaleLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-    return (
-      !words.length ||
-      words.every((word) => value.toLocaleLowerCase().includes(word))
-    );
+    let words = wordsBySource.get(source);
+    if (!words) {
+      words = [parsed.terms?.[source], parsed.text]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      wordsBySource.set(source, words);
+    }
+    return containsWords(value, words);
   };
   const activeTag = parsed.tag || tag;
   const tagMatch = (values: string[]) =>
@@ -139,7 +142,7 @@ export function Search({
     (!activeTag || source === "tiles" || source === "notes");
   const results: Action[] = [];
   if (command) {
-    results.push(...actions.filter((a) => match(a.label)));
+    results.push(...actions.filter((a) => containsWords(a.label, commandWords)));
   } else if (expanded) {
     const profileAliases: Record<string, string> = {
       работа: "work",
@@ -309,17 +312,30 @@ export function Search({
     list.map((s) => t(...labels[s])).join(", ");
   const calendarSources: SearchSource[] = ["events", "birthdays", "holidays"];
   const miniScope = !selectedSources?.length ? ""
-    : selectedSources.every((source) => calendarSources.includes(source)) ? "calendar"
-    : selectedSources.length === 1 && selectedSources[0] !== "commands" ? selectedSources[0] : "saved";
+    : selectedSources.length === calendarSources.length && calendarSources.every((source) => selectedSources.includes(source)) ? "calendar"
+    : selectedSources.length === 1 && ["tiles", "bookmarks", "notes"].includes(selectedSources[0]) ? selectedSources[0] : "saved";
   return (
     <div
       className={`search ${className ?? ''} ${deck.preferences.advancedSearch ? '' : 'mini-search'}`}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
       }}
+      onFocus={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          previousFocus.current = e.relatedTarget instanceof HTMLElement ? e.relatedTarget : null;
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !expanded) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setExpanded(false);
+        if (previousFocus.current?.isConnected) previousFocus.current.focus();
+        else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }}
     >
       <label className="search-box">
-        <span aria-hidden="true">⌕</span>
+        <span className="search-icon" aria-hidden="true" />
         <input
           ref={input}
           role="combobox"
@@ -340,11 +356,6 @@ export function Search({
             "Поиск или команда через >",
           )}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setExpanded(false);
-              input.current?.blur();
-            }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               setExpanded(true);
