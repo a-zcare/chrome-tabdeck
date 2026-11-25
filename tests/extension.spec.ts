@@ -79,6 +79,7 @@ async function openSettings() {
 
 test('settings preview, cancel, profile isolation, text scale and language persistence', async () => {
   const setup = page.getByRole('button', { name: 'Skip setup' })
+  await expect.poll(async () => page.evaluate(async () => Boolean((await chrome.storage.local.get('deck')).deck))).toBe(true)
   if (await setup.isVisible().catch(() => false)) await setup.click()
   await page.evaluate(async () => {
     const { deck } = await chrome.storage.local.get('deck') as any
