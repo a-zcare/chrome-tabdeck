@@ -186,7 +186,7 @@ test('notes, independent panels, user images, backups and browser restart/update
     )
     .toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Save tile' }).click()
-  await page.getByRole('button',{name:'Apply changes'}).click();
+  await page.getByRole('button',{name:'Save edits'}).click();
   await expect(
     page.getByRole('button', { name: 'Offline image', exact: true }),
   ).toBeVisible()
@@ -631,7 +631,7 @@ test('appearance catalog loads on demand, supports layers and keeps artwork offl
     .getByRole('button', { name: 'private-test-artwork.svg', exact: true })
     .click()
   await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-  await page.getByRole('button', { name: 'Apply changes' }).click()
+  await page.getByRole('button', { name: 'Save edits' }).click()
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
   const worker = context
     .serviceWorkers()
@@ -804,7 +804,7 @@ test('first run, quick add, shortcut, tab set and single edit undo', async () =>
   await expect(tile).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo tile removal' }).click()
   await expect(tile).toBeVisible()
-  await page.getByRole('button', { name: 'Apply changes' }).click()
+  await page.getByRole('button', { name: 'Save edits' }).click()
   await page.getByRole('button', { name: 'Open tab set' }).click()
   const tabs = page.getByRole('dialog', { name: 'Open tab set' })
   await expect(tabs.getByText('Tabs to open: 6')).toBeVisible()
@@ -1032,8 +1032,8 @@ test('settings open directly, close by keyboard, and remember English or Russian
   await settingsGear.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Tiles & grid', exact: true })).toBeVisible()
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
+  const themesSection = page.getByRole('button', { name: 'Themes', exact: true })
+  await themesSection.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Themes', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -1071,7 +1071,7 @@ test('settings open directly, close by keyboard, and remember English or Russian
 
 test('bulk tile preview preserves identity and can be undone',async()=>{
   await page.getByRole('button',{name:'Skip setup'}).click();await menuAction('Edit tiles');await page.getByRole('button',{name:'Select tiles'}).click();await page.getByRole('checkbox',{name:'GitHub'}).check();await expect(page.getByText('Selected: 1')).toBeVisible();await page.getByLabel('Bulk background').fill('#315b72');await page.getByRole('button',{name:'Preview'}).click();await page.getByRole('button',{name:'Apply to 1'}).click();await expect(page.getByRole('button',{name:/Undo bulk change/})).toBeVisible()
-  await page.getByRole('button',{name:'Apply changes'}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return p.tiles.find((x:any)=>x.title==='GitHub').style.fill})).toBe('#315b72');const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).last().click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
+  await page.getByRole('button',{name:'Save edits'}).click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return p.tiles.find((x:any)=>x.title==='GitHub').style.fill})).toBe('#315b72');const value=await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');const p=(deck as any).profiles.find((x:any)=>x.id==='work');return {url:p.tiles.find((x:any)=>x.title==='GitHub').url,fill:p.tiles.find((x:any)=>x.title==='GitHub').style.fill}});expect(value.url).toBe('https://github.com');expect(value.fill).toBe('#315b72');await page.getByRole('button',{name:/Undo bulk change/}).last().click();await expect.poll(async()=>page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');return (deck as any).profiles.find((x:any)=>x.id==='work').tiles.find((x:any)=>x.title==='GitHub').style.fill})).not.toBe('#315b72')
 })
 
 test('save open tabs to a group keeps tabs open and skips duplicate URLs',async()=>{
@@ -1081,4 +1081,62 @@ test('save open tabs to a group keeps tabs open and skips duplicate URLs',async(
 
 test('corrupt workspace shows recovery screen and restores the last valid copy',async()=>{
   const setup=page.getByRole('button',{name:'Skip setup'});if(await setup.isVisible().catch(()=>false))await setup.click();else await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible();await page.evaluate(async()=>{const {deck}=await chrome.storage.local.get('deck');await chrome.storage.local.set({deck:{broken:true},recovery:deck})});await page.reload();await expect(page.getByRole('heading',{name:'Top Deck · Recovery'})).toBeVisible();await expect(page.getByText('Readable tile records: 6')).toBeVisible();await page.getByRole('button',{name:'Restore last working copy'}).click();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'GitHub',exact:true})).toBeVisible()
+})
+
+
+test('edit mode modules are profile scoped and persist after reload', async () => {
+  const setup = page.getByRole('button', { name: 'Skip setup' })
+  if (await setup.isVisible().catch(() => false)) await setup.click()
+  await page.evaluate(async () => {
+    const { deck } = await chrome.storage.local.get('deck') as any
+    const home = structuredClone(deck.profiles.find((p: any) => p.id === 'personal'))
+    home.id = 'home-module-test'; home.name = 'Home test'
+    home.panels.find((p: any) => p.id === 'notes').side = 'right'
+    home.panels.find((p: any) => p.id === 'notes').visible = false
+    deck.profiles.push(home)
+    await chrome.storage.local.set({ deck })
+  })
+  await page.getByRole('switch', { name: 'Edit workspace' }).click()
+  await expect(page.getByRole('region', { name: 'Workspace modules' })).toBeVisible()
+  await page.getByRole('switch', { name: 'Notes · Visible' }).click()
+  await page.getByRole('group', { name: 'Notes · Side' }).getByRole('button', { name: 'Left' }).click()
+  await page.getByRole('button', { name: 'Save edits' }).click()
+  await expect.poll(async () => page.evaluate(async () => {
+    const { deck } = await chrome.storage.local.get('deck') as any
+    const work = deck.profiles.find((p: any) => p.id === 'work')
+    const home = deck.profiles.find((p: any) => p.id === 'home-module-test')
+    return [work.panels.find((p: any) => p.id === 'notes').visible, work.panels.find((p: any) => p.id === 'notes').side, home.panels.find((p: any) => p.id === 'notes').visible, home.panels.find((p: any) => p.id === 'notes').side]
+  })).toEqual([true, 'left', false, 'right'])
+  await page.reload()
+  const persisted = await page.evaluate(async () => { const { deck } = await chrome.storage.local.get('deck') as any; const p=deck.profiles.find((x:any)=>x.id==='work'); return [p.panels.find((x:any)=>x.id==='notes').visible,p.panels.find((x:any)=>x.id==='notes').side] })
+  expect(persisted).toEqual([true, 'left'])
+})
+
+
+test('uniform tile sizing temporarily overrides and restores individual sizing', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await page.evaluate(async () => {
+    const { deck } = await chrome.storage.local.get('deck') as any
+    const work = deck.profiles.find((p: any) => p.id === 'work')
+    work.tileSizing = { size: 'large', width: 136, height: 148, gap: 12, columns: 'auto' }
+    work.uniformTiles = false
+    work.tiles[0].sizing = { size: 'custom', width: 62, height: 67, gap: 4 }
+    await chrome.storage.local.set({ deck })
+  })
+  const firstTile = page.locator('.tile-wrap').first()
+  await expect(firstTile).toHaveCSS('--td-tile-width', '62px')
+  await openSettings()
+  await page.getByLabel('Use one size for all tiles').check()
+  await expect(firstTile).toHaveCSS('--td-tile-width', '136px')
+  await page.getByLabel('Use one size for all tiles').uncheck()
+  await expect(firstTile).toHaveCSS('--td-tile-width', '62px')
+  await page.getByLabel('Use one size for all tiles').check()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => page.evaluate(async () => (await chrome.storage.local.get('deck') as any).deck.profiles.find((p: any) => p.id === 'work').uniformTiles)).toBe(true)
+  await page.reload()
+  await expect.poll(() => page.locator('.tile-wrap').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--td-tile-width').trim())).toBe('136px')
+  const restored = await page.locator('.tile-wrap').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--td-tile-width').trim())
+  expect(restored).toBe('136px')
+  const stored = await page.evaluate(async () => { const { deck } = await chrome.storage.local.get('deck') as any; const work=deck.profiles.find((p:any)=>p.id==='work'); return [work.uniformTiles,work.tiles[0].sizing.width,work.tiles[0].url,work.tiles[0].title] })
+  expect(stored).toEqual([true,62,'https://github.com','GitHub'])
 })

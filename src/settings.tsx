@@ -174,9 +174,6 @@ export function Settings({
   return (
     <Modal title={t('Settings', 'Настройки')} subtitle={profileLabel(profile, t)} close={closeRequest} className="settings-modal settings-drawer">
       <div className="settings-body">
-        <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
-          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} aria-expanded={tab === key} onClick={() => setTab(tab === key ? '' : key)}><span>{label}</span><span className="settings-nav-chevron" aria-hidden="true">{tab === key ? '⌄' : '›'}</span></button>)}
-        </nav>
         <div className="settings-content">
           {tab === 'layout' && <section className="stack settings-section">
             <header className="section-title-row"><div><h3>{t('Tiles & grid', 'Плитки и сетка')}</h3><small className="muted">{t('Profile', 'Профиль')}: {profileLabel(profile, t)}</small></div></header>
@@ -222,10 +219,11 @@ export function Settings({
                     </svg>
                   </span>
                   <strong>{profileLabel(entry, t)}</strong>
+                  {entry.id === working.active && <small>{t('Active', 'Активный')}</small>}
                 </button>
               ))}
             </div>
-            <Check label={t('Show profiles in the top bar', 'Показывать профили в верхней строке')} value={pref.showProfilesInHeader !== false} set={(value) => update((d) => { d.preferences.showProfilesInHeader = value })} />
+            <Check label={t('Show profiles in the top bar', 'Показывать профили в верхней строке')} value={pref.showProfilesInHeader !== false && profile.showProfileSwitcher} set={(value) => update((d) => { d.preferences.showProfilesInHeader = true; getProfile(d).showProfileSwitcher = value })} />
             <label>{t('Profile name', 'Название профиля')}<input aria-label={t('Profile name', 'Название профиля')} value={profile.name} onChange={(e) => { const value = e.target.value; updateProfile((p) => { p.name = value }) }} /></label>
             <button type="button" onClick={createProfile}>{t('Create profile', 'Создать профиль')}</button>
             <p className="muted setting-hint">{t('Each profile keeps its own layout, theme and visible panels. Links can be reused across profiles.', 'В каждом профиле свои раскладка, тема и панели. Ссылки можно использовать в нескольких профилях.')}</p>
@@ -239,7 +237,6 @@ export function Settings({
             <Check label={t('24-hour clock', '24-часовой формат')} value={pref.hour24} set={(value) => update((d) => { d.preferences.hour24 = value })} />
             {(['time', 'date', 'month', 'weekday'] as const).map((key, i) => <Check key={key} label={[t('Show time', 'Показывать часы'), t('Show day of month', 'Показывать число'), t('Show month', 'Показывать месяц'), t('Show weekday', 'Показывать день недели')][i]} value={profile.showClock && pref.clock[key]} set={(value) => { if (!profile.showClock && value) updateProfile((p) => { p.showClock = true }); update((d) => { d.preferences.clock[key] = value }) }} />)}
             <Check label={t('Show clock and date', 'Показывать часы и дату')} value={profile.showClock} set={(value) => updateProfile((p) => { p.showClock = value })} />
-            <Check label={t('Show profile switcher', 'Показывать переключатель профилей')} value={profile.showProfileSwitcher} set={(value) => updateProfile((p) => { p.showProfileSwitcher = value })} />
             <Check label={t('Start week on Monday', 'Начинать неделю с понедельника')} value={pref.monday} set={(value) => update((d) => { d.preferences.monday = value })} />
             <form className="button-row" onSubmit={(e) => { e.preventDefault(); try { new Intl.DateTimeFormat('en', { timeZone: zone }); update((d) => { d.preferences.zone = zone }) } catch { fail(t('Invalid time zone', 'Некорректный часовой пояс')) } }}><label>{t('Time zone', 'Часовой пояс')}<input required value={zone} onChange={(e) => setZone(e.target.value)} /></label><button>{t('Apply time zone', 'Применить часовой пояс')}</button></form>
             <h4>{t('Search', 'Поиск')}</h4>
@@ -260,6 +257,9 @@ export function Settings({
 
           {tab === 'help' && <section className="stack settings-section"><h3>{t('Help', 'Помощь')}</h3><p>{t('Use the short tour to learn the workspace. You can restart it at any time.', 'Краткое обучение поможет освоиться. Его можно пройти повторно в любое время.')}</p><button className="primary" type="button" onClick={() => { preview(undefined); help() }}>{t('Start or repeat quick tour', 'Запустить или повторить обучение')}</button><h4>{t('Search examples', 'Примеры поиска')}</h4><p>{t('notes: interview · bookmarks: docker · calendar: tomorrow · profile:Work github · tag:devops linux · > new note', 'заметки: интервью · закладки: docker · календарь: завтра · профиль:Работа github · тег:devops linux · > новая заметка')}</p><h4>{t('Keyboard', 'Клавиатура')}</h4><p>Tab · Enter · ↑ / ↓ · Escape · {pref.shortcut}</p><details><summary>{t('About Top Deck', 'О Top Deck')}</summary><p>{t('Compact local workspace for your Chrome new tab. No account or server is required.', 'Компактное локальное пространство для новой вкладки Chrome. Аккаунт и сервер не нужны.')}</p></details></section>}
         </div>
+        <nav className="settings-nav" aria-label={t('Settings sections', 'Разделы настроек')}>
+          {nav.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} aria-expanded={tab === key} onClick={() => setTab(tab === key ? '' : key)}><span>{label}</span><span className="settings-nav-chevron" aria-hidden="true">{tab === key ? '⌄' : '›'}</span></button>)}
+        </nav>
       </div>
       <footer className="settings-footer">
         {['layout', 'appearance', 'sidebar', 'general'].includes(tab) ? <button type="button" onClick={resetSection}>{t('Reset section', 'Сбросить раздел')}</button> : <span />}

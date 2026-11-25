@@ -800,7 +800,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                 onClick={() => draft ? requestLeaveEditing() : beginEditing()}
               >
                 {draft
-                  ? t('Cancel editing', 'Отменить правки')
+                  ? t('Cancel edits', 'Отменить правки')
                   : t('Customize', 'Настроить')}
               </button>
               {draft && undoAppearance?.profileId === profile.id && (
@@ -838,7 +838,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                   </button>
                   <button className="primary" onClick={saveEditing}
                   >
-                    {t('Apply changes', 'Применить правки')}
+                    {t('Save edits', 'Сохранить правки')}
                   </button>
                 </>
               )}
@@ -854,26 +854,20 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
                   const label = panelName(key, t)
                   return (
                     <div className="edit-module" key={key}>
-                      <button type="button" role="switch" aria-checked={panel.visible} onClick={() => togglePanel(key)}>
-                        <span>{label}</span>
-                        <small aria-hidden="true">{panel.visible ? t('On', 'Вкл') : t('Off', 'Выкл')}</small>
-                      </button>
-                      {panel.visible && (
-                        <select aria-label={label + ' · ' + t('Placement', 'Расположение')} value={panel.side}
-                          onChange={(event) => {
-                            const side = event.target.value as Profile['panels'][number]['side']
-                            updateProfile((item) => {
-                              const module = item.panels.find((entry) => entry.id === key)!
-                              module.side = side
-                            })
-                            setOverlay(undefined)
-                          }}>
-                          <option value="left">{t('Left', 'Слева')}</option>
-                          <option value="right">{t('Right', 'Справа')}</option>
-                          <option value="top">{t('Top', 'Сверху')}</option>
-                          <option value="bottom">{t('Bottom', 'Снизу')}</option>
-                          <option value="overlay">{t('Overlay', 'Поверх')}</option>
-                        </select>
+                      <div className="edit-module-heading">
+                        <span className="edit-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{key === 'bookmarks' ? <><path d="M3 7h7l2 2h9v10H3z"/><path d="M7 13h10M7 16h7"/></> : key === 'calendar' ? <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></> : <><path d="M7 3h8l5 5v13H7z"/><path d="M15 3v5h5M10 13h7M10 17h7"/></>}</svg></span>
+                        <strong>{label}</strong>
+                        <button className="edit-module-switch" type="button" role="switch" aria-checked={panel.visible} aria-label={label + ' · ' + t('Visible', 'Видимость')} onClick={() => togglePanel(key)}>
+                          <span className="edit-switch-track" aria-hidden="true"><i /></span>
+                          <small>{panel.visible ? t('On', 'Вкл') : t('Off', 'Выкл')}</small>
+                        </button>
+                      </div>
+                      {panel.visible && <div className="edit-module-placement" role="group" aria-label={label + ' · ' + t('Side', 'Сторона')}>
+                        <button type="button" aria-pressed={panel.side === 'left'} onClick={() => updateProfile((item) => { item.panels.find((entry) => entry.id === key)!.side = 'left' })}>{t('Left', 'Слева')}</button>
+                        <button type="button" aria-pressed={panel.side === 'right'} onClick={() => updateProfile((item) => { item.panels.find((entry) => entry.id === key)!.side = 'right' })}>{t('Right', 'Справа')}</button>
+                      </div>}
+                      {key === 'calendar' && panel.visible && profile.panels.find((item) => item.id === 'bookmarks')?.visible && profile.panels.find((item) => item.id === 'bookmarks')?.side === panel.side && (
+                        <label className="edit-module-below"><input type="checkbox" checked={profile.calendarUnderBookmarks} onChange={(event) => updateProfile((item) => { item.calendarUnderBookmarks = event.target.checked })} />{t('Place below bookmarks', 'Разместить под закладками')}</label>
                       )}
                     </div>
                   )
@@ -1068,7 +1062,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           </Modal>
         )}
       {dialog?.kind === 'leave-edits' && <Modal title={t('Unsaved edits','Несохранённые правки')} close={close}>
-        <div className="stack leave-edit-confirm"><p>{t('Save your changes before leaving edit mode?','Сохранить изменения перед выходом из режима правок?')}</p><div className="button-row"><button className="primary" onClick={()=>{saveEditing();setDialog(undefined)}}>{t('Save edits','Сохранить правки')}</button><button className="danger" onClick={discardEditing}>{t('Discard edits','Отменить правки')}</button><button onClick={close}>{t('Continue editing','Продолжить редактирование')}</button></div></div>
+        <div className="stack leave-edit-confirm"><p>{t('Save your changes before leaving edit mode?','Сохранить изменения перед выходом из режима правок?')}</p><div className="button-row"><button className="primary" onClick={()=>{saveEditing();setDialog(undefined)}}>{t('Save changes','Сохранить изменения')}</button><button className="danger" onClick={discardEditing}>{t('Discard edits','Отменить правки')}</button><button onClick={close}>{t('Continue editing','Продолжить редактирование')}</button></div></div>
       </Modal>}
       {dialog?.kind === 'settings' && (
         <Settings
