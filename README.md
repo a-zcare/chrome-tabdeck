@@ -127,3 +127,11 @@ Node.js 24 и npm. `npm run dev` запускает предпросмотр и�
 [Проверка настроек Top Deck 1.0.2](docs/top-deck/settings-redesign-1.0.2.md) · [Проверка редизайна Top Deck 1.0.1](docs/top-deck/visual-redesign-1.0.1.md) · [Предыдущая приёмка Top Deck 1.0.0](docs/top-deck/verification.md) · [Архивная приёмка TabDeck 1.3.1](docs/release-1.3-verification.md) · [Локальные данные и разрешения](docs/privacy.md) · [Подготовка публикации](docs/release.md)
 
 Встроенные обложки преобразованы в WebP из [a-zcare/browser-bookmarks](https://github.com/a-zcare/browser-bookmarks/tree/08df5c805d00b509d2b421856936f53e8903dd1a).
+
+Размеры WebP для встроенных обложек — 96, 256 и 512 px. Chromium выбирает
+вариант по ширине элемента и плотности пикселей, загружает изображения по
+мере появления плиток и превью и переиспользует одинаковые URL во встроенном
+кэше изображений. Обложки доступны после установки офлайн. Сохранённые профили,
+бэкапы и импорт nightTab используют прежние имена.
+
+[Лицензия Top Deck](LICENSE) · [Источники и права на графику](docs/catalog-licenses.md) · [Лицензии компонентов](public/notices/runtime-dependencies.md)

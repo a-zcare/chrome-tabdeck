@@ -181,7 +181,7 @@ const translations: Record<string, string> = {
   both: 'Оставить обе',
   update: 'Обновить существующую',
 }
-export function useImage(image: Tile['image'], preview?: Blob) {
+export function useImage(image: Tile['image'], preview?: Blob, fallbackWidth = 512) {
   const [url, set] = useState('')
   const key = image && 'local' in image ? image.local : undefined
   useEffect(() => {
@@ -207,11 +207,15 @@ export function useImage(image: Tile['image'], preview?: Blob) {
       if (url) URL.revokeObjectURL(url)
     }
   }, [key, preview])
-  return preview || key
-    ? url
-    : image && 'gallery' in image
-      ? 'gallery/' + image.gallery
-      : ''
+  if (preview || key) return { src: url || undefined }
+  if (!image || !('gallery' in image)) return {}
+  const name = image.gallery
+  const src = 'gallery/' + name
+  return {
+    src,
+    srcSet: `gallery/96/${name} 96w, gallery/256/${name} 256w, ${src} 512w`,
+    sizes: `auto, ${fallbackWidth}px`,
+  }
 }
 function useVisibleArtwork() {
   const ref = useRef<HTMLSpanElement>(null)
@@ -248,7 +252,7 @@ export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
 }
 function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
   const { ref, visible } = useVisibleArtwork()
-  const url = useImage(
+  const picture = useImage(
     visible ? tile.image : undefined,
     visible ? preview : undefined,
   )
@@ -259,10 +263,10 @@ function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
       style={colors(tile.style)}
     >
       <span className="picture">
-        {url ? (
+        {picture.src ? (
           <img
             loading="lazy"
-            src={url}
+            {...picture}
             draggable={false}
             alt=""
             style={{
@@ -340,9 +344,9 @@ function LayeredCover({
         hidden={!background.visible}
         style={{ background: under }}
       >
-        {back && (
+        {back.src && (
           <img
-            src={back}
+            {...back}
             loading="lazy"
             alt=""
             draggable={false}
@@ -362,8 +366,8 @@ function LayeredCover({
               className="icon-mask"
               style={{ maskImage: `url(${asset})` }}
             />
-          ) : asset || front ? (
-            <img src={asset || front} loading="lazy" alt="" draggable={false} />
+          ) : asset || front.src ? (
+            <img {...(asset ? { src: asset } : front)} loading="lazy" alt="" draggable={false} />
           ) : (
             <span
               style={{

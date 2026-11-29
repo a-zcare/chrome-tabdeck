@@ -43,14 +43,14 @@ type Card = {
 }
 const sections: Section[] = ['brands', 'icons', 'images', 'favorite', 'recent']
 function Thumbnail({ card }: { card: Card }) {
-  const url = useImage(card.image)
+  const picture = useImage(card.image, undefined, 36)
   return (
     <img
       alt=""
       loading="lazy"
       width="36"
       height="36"
-      src={card.asset ? catalogURL(card.asset) : url || undefined}
+      {...(card.asset ? { src: catalogURL(card.asset) } : picture)}
     />
   )
 }
