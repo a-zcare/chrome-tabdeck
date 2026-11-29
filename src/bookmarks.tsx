@@ -1,3 +1,4 @@
+import { ControlIcon } from './control-icons'
 import { useEffect, useState } from 'react'
 import { extension } from './storage'
 import { safeURL } from './model'
@@ -79,7 +80,15 @@ export function Bookmarks({
   const t = useText()
   const [query, setQuery] = useState('')
   const [pinned, setPinned] = useState(false)
-  const list = flatten(data.tree).filter(
+  const displayedFolders = new Set(folders)
+  const prune = (nodes: Node[]): Node[] => nodes.flatMap((node) => {
+    if (displayedFolders.has(node.id)) return [node]
+    const children = prune(node.children ?? [])
+    return children.length ? [{ ...node, children }] : []
+  })
+  const selectedTree = !editing && folders.length ? prune(data.tree) : []
+  const visibleTree = selectedTree.length ? selectedTree : data.tree
+  const list = flatten(visibleTree).filter(
     (n) =>
       (!editing || !pinned || n.path.some((id) => folders.includes(id))) &&
       (n.title + ' ' + n.url).toLowerCase().includes(query.toLowerCase()),
@@ -102,12 +111,14 @@ export function Bookmarks({
     nodes.map((n) =>
       n.url ? (
         <div key={n.id}>{safeURL(n.url) && links(n.title, n.url)}</div>
+      ) : !n.title ? (
+        <div key={n.id}>{branch(n.children ?? [])}</div>
       ) : (
         <section className="bookmark-folder" key={n.id}>
-          <button className="bookmark-folder-toggle" aria-expanded={!n.title || expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
-            <span aria-hidden="true">{!n.title || expanded.includes(n.id) ? '⌄' : '›'}</span>{n.title || t('Folders', 'Папки')}
+          <button className="bookmark-folder-toggle" aria-expanded={expanded.includes(n.id)} onClick={() => setExpanded(expanded.includes(n.id) ? expanded.filter((id) => id !== n.id) : [...expanded, n.id])}>
+            <ControlIcon name="chevron" />{n.title}
           </button>
-          {editing && n.title && (
+          {editing && (
             <Check
               label={t('Selected folder', 'Выбранная папка')}
               value={folders.includes(n.id)}
@@ -118,23 +129,25 @@ export function Bookmarks({
               }
             />
           )}
-          {(!n.title || expanded.includes(n.id)) && <div className="bookmark-branch">{branch(n.children ?? [])}</div>}
+          {expanded.includes(n.id) && <div className="bookmark-branch">{branch(n.children ?? [])}</div>}
         </section>
       ),
     )
   if (!data.allowed)
     return (
-      <button
-        onClick={() => void chrome.permissions.request(permission).catch(fail)}
-      >
-        {t('Allow Chrome bookmarks', 'Разрешить доступ к закладкам Chrome')}
-      </button>
+      <div className="panel-empty">
+        <p>{t('Allow access to browse your Chrome bookmark folders here.', 'Разрешите доступ, чтобы открывать здесь папки закладок Chrome.')}</p>
+        <button onClick={() => void chrome.permissions.request(permission).catch(fail)}>
+          {t('Allow Chrome bookmarks', 'Разрешить доступ к закладкам Chrome')}
+        </button>
+      </div>
     )
   return (
     <div className="stack">
       <input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        aria-label={t('Search bookmarks', 'Поиск закладок')}
         placeholder={t('Search bookmarks', 'Поиск закладок')}
       />
       {editing && <Check
@@ -143,8 +156,10 @@ export function Bookmarks({
         label={t('Selected folders only', 'Только выбранные папки')}
       />}
       {query || (editing && pinned)
-        ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
-        : branch(data.tree)}
+        ? list.length
+          ? list.map((n, i) => <div key={i}>{links(n.title, n.url)}</div>)
+          : <p className="panel-empty muted" role="status">{t('No bookmarks match.', 'Подходящих закладок нет.')}</p>
+        : branch(visibleTree)}
     </div>
   )
 }

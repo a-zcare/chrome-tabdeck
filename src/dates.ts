@@ -49,3 +49,14 @@ export function validRange(range: Range) {
     return false
   }
 }
+
+
+export const zonedInputToInstant = (input: string, zone: string, disambiguation: 'reject' | 'compatible' = 'reject') =>
+  Temporal.PlainDateTime.from(input)
+    .toZonedDateTime(zone, { disambiguation })
+    .toInstant()
+    .toString()
+
+export const instantToZonedInput = (value: string, zone: string) =>
+  Temporal.Instant.from(value).toZonedDateTimeISO(zone).toPlainDateTime()
+    .toString({ smallestUnit: 'minute' })

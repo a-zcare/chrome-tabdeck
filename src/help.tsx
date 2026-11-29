@@ -5,8 +5,8 @@ const steps: [string, string, string, string][] = [
   [
     "Bring your workspace",
     "Перенесите рабочее пространство",
-    "Import nightTab, another supported export, HTML bookmarks, or choose a starter layout.",
-    "Импортируйте nightTab, другой поддерживаемый экспорт или HTML-закладки либо начните с готовой раскладки.",
+    "Restore a Top Deck backup or choose a starter layout.",
+    "Восстановите резервную копию Top Deck или начните с готовой раскладки.",
   ],
   [
     "Add your first site",

@@ -1,6 +1,8 @@
-import { useMemo, useState, type DragEvent, type CSSProperties } from 'react'
+import { useMemo, useState, type DragEvent, type CSSProperties, type ReactNode, useRef } from 'react'
 import type { Group, Profile, Tile } from './model'
 import { Check, Cover, colors, useText } from './ui'
+import { ControlIcon } from './control-icons'
+import { tileDimensions } from './tile-presets'
 const styleFor = (value: Tile['pos']): CSSProperties => ({
   gridColumn: `${value.x + 1} / span ${value.w}`,
   gridRow: `${value.y + 1} / span ${value.h}`,
@@ -21,6 +23,42 @@ type Props = {
   editAppearance: (tile: Tile) => void
   bulkApply: (ids: string[], change: { group: string; tag: string; fill: string; border: string }) => void
 }
+function EntryActions({ label, children }: { label: string; children: ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
+  const popover = useRef<HTMLDivElement>(null)
+  const dismiss = () => {
+    if (menu.current) menu.current.open = false
+  }
+  return <details ref={menu} className="entry-actions"
+    onToggle={(event) => {
+      const panel = popover.current
+      if (!panel) return
+      panel.style.translate = ''
+      if (!event.currentTarget.open) return
+      const bounds = panel.getBoundingClientRect()
+      const correction = Math.max(0, 8 - bounds.left) - Math.max(0, bounds.right - document.documentElement.clientWidth + 8)
+      if (correction) panel.style.translate = correction + 'px 0'
+    }}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) dismiss()
+    }}
+    onKeyDown={(event) => {
+      if (event.key !== 'Escape' || !menu.current?.open) return
+      event.stopPropagation()
+      event.preventDefault()
+      trigger.current?.focus()
+      dismiss()
+    }}>
+    <summary ref={trigger} aria-label={label} title={label}><ControlIcon name="more" /></summary>
+    <div className="entry-actions-pop" ref={popover} onClick={(event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('button')) return
+      trigger.current?.focus()
+      dismiss()
+    }}>{children}</div>
+  </details>
+}
+
 export function Workspace({
   profile,
   edit,
@@ -43,24 +81,16 @@ export function Workspace({
   const [bulk,setBulk]=useState({group:'',tag:'',fill:'#24344d',border:'#a4f0ce'})
   const [preview,setPreview]=useState(false)
   const layout = compact ? profile.compact : profile.layout
-  const baseSize = profile.tileSizing.size === 'small'
-    ? { width: 72, height: 82, gap: profile.tileSizing.gap }
-    : profile.tileSizing.size === 'medium'
-      ? { width: 96, height: 108, gap: profile.tileSizing.gap }
-      : profile.tileSizing.size === 'large'
-        ? { width: 136, height: 148, gap: profile.tileSizing.gap }
-        : { width: profile.tileSizing.width, height: profile.tileSizing.height, gap: profile.tileSizing.gap }
   const columns = compact || profile.tileSizing.columns === 'auto'
-    ? 'repeat(auto-fill, minmax(var(--td-tile-width), 1fr))'
+    ? 'repeat(auto-fill, minmax(min(var(--td-tile-width), 100%), 1fr))'
     : `repeat(${profile.tileSizing.columns}, minmax(0, 1fr))`
   const sizingStyle = (override?: Profile['tiles'][number]['sizing']): CSSProperties => {
     if (profile.uniformTiles) override = undefined
-    const size = override?.size ?? profile.tileSizing.size
-    const dimensions = size === 'small' ? { width: 72, height: 82 } : size === 'medium' ? { width: 96, height: 108 } : size === 'large' ? { width: 136, height: 148 } : { width: override?.width ?? profile.tileSizing.width, height: override?.height ?? profile.tileSizing.height }
+    const dimensions = tileDimensions(profile.tileSizing, override)
     return {
       '--td-tile-width': dimensions.width + 'px',
       '--td-tile-height': dimensions.height + 'px',
-      '--td-tile-gap': (override?.gap ?? baseSize.gap) + 'px',
+      '--td-tile-gap': (override?.gap ?? profile.tileSizing.gap) + 'px',
       gridTemplateColumns: layout === 'list' ? 'minmax(0,1fr)' : layout === 'free' ? 'repeat(12,minmax(0,1fr))' : columns,
     } as CSSProperties
   }
@@ -209,6 +239,7 @@ export function Workspace({
         className="tile"
         data-tile-id={tile.id}
         aria-label={tile.title || tile.url}
+        title={tile.caption || tile.title || tile.url}
         style={preview&&selected.has(tile.id)?{outline:`2px solid ${bulk.border}`,background:bulk.fill}:undefined}
         onClick={() => (edit ? editTile(tile) : open(tile))}
       >
@@ -221,31 +252,51 @@ export function Workspace({
       </button>
       {edit && selectMode && <Check label={tile.title} value={selected.has(tile.id)} set={(on)=>setSelected((old)=>{const next=new Set(old);if(on)next.add(tile.id);else next.delete(tile.id);return next})}/>}
       {edit && (
-        <>
-          <button
-            className="tile-appearance-action"
-            aria-label={t('Appearance', 'Оформление') + ' · ' + tile.title}
-            title={t('Appearance', 'Оформление')}
-            onClick={() => editAppearance(tile)}
-          >
-            ✎
-          </button>
+        <div className="tile-controls">
           {position(tile, 'tile')}
-        </>
+          <EntryActions label={t('Tile actions', 'Действия с плиткой') + ' · ' + tile.title}>
+            <button onClick={() => editTile(tile)}>{t('Edit tile', 'Изменить плитку')}</button>
+            <button onClick={() => editAppearance(tile)}>{t('Appearance', 'Оформление')}</button>
+          </EntryActions>
+        </div>
       )}
     </div>
   )
+  const groupActions = (group: Group, members: Tile[]) => {
+    const hasLinks = members.some((tile) => tile.url)
+    if (!hasLinks && !group.note && !edit) return null
+    return <EntryActions label={t('Group actions', 'Действия с группой') + ' · ' + group.name}>
+      {hasLinks && <button onClick={() => openSet(group)}>{t('Open tab set', 'Открыть набор вкладок')}</button>}
+      {group.note && <button onClick={() => note(group.note!)}>{t('Note', 'Заметка')}</button>}
+      {edit && <button onClick={() => editGroup(group)}>{t('Edit', 'Изменить')}</button>}
+    </EntryActions>
+  }
   const groupView = (g: Group) => {
     const members = tileGroups.get(g.id) ?? []
     const tiles = focus ? members.filter(visible) : members
     if (focus && !tiles.length) return null
     if (!profile.showGroups) return null
     return <section className="group" key={g.id} style={{...colors(g.style), ...sizingStyle(g.sizing), ...(layout === 'free' ? styleFor(g.pos) : {})}} onDragOver={dragover} onDrop={(e) => drop(e, g.id, g.id, 'group')} onDragEnd={() => setDrag(undefined)}>
-      <header className="panel-head"><h2 draggable={edit} onDragStart={(e) => lift(e, { type: 'group', id: g.id })}>{g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}</h2>
-        <div className="button-row">{members.some((tile) => tile.url) && <button onClick={() => openSet(g)}>{t('Open tab set', 'Открыть набор вкладок')}</button>}{g.note && <button onClick={() => note(g.note!)}>{t('Note', 'Заметка')}</button>}
-          <button aria-expanded={!g.collapsed} aria-label={g.collapsed ? t('Expand group', 'Развернуть группу') : t('Collapse group', 'Свернуть группу')} onClick={() => update((p) => {const entry = p.groups.find((v) => v.id === g.id);if (entry) entry.collapsed = !entry.collapsed})}>{g.collapsed ? '›' : '⌄'}</button>
-          {edit && <button onClick={() => editGroup(g)}>{t('Edit', 'Изменить')}</button>}</div></header>
-      {edit && position(g, 'group')}{(!g.collapsed || focus) && <div className="group-items" style={sizingStyle(g.sizing)}>{tiles.map((tile) => tileView(tile, g))}</div>}
+      <header className="panel-head">
+        <h2 aria-label={g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}>
+          <button className="group-disclosure" type="button" draggable={edit}
+            onDragStart={(event) => lift(event, { type: 'group', id: g.id })}
+            aria-expanded={!g.collapsed}
+            aria-label={(g.collapsed ? t('Expand group', 'Развернуть группу') : t('Collapse group', 'Свернуть группу')) + ' · ' + g.name}
+            onClick={() => update((p) => {
+              const entry = p.groups.find((value) => value.id === g.id)
+              if (entry) entry.collapsed = !entry.collapsed
+            })}>
+            <ControlIcon name="chevron" />
+            <span>{g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}</span>
+          </button>
+        </h2>
+        {groupActions(g, members)}
+      </header>
+      {edit && <div className="group-controls">{position(g, 'group')}</div>}
+      {(!g.collapsed || focus) && <div className="group-items" style={layout === 'compact' ? sizingStyle(g.sizing) : undefined}>
+        {tiles.map((tile) => tileView(tile, g))}
+      </div>}
     </section>
   }
   const compactEntries = layout === 'compact' ? [
@@ -262,73 +313,8 @@ export function Workspace({
       {edit && <div className="bulk-toolbar" style={{gridColumn:'1 / -1'}}><button aria-pressed={selectMode} onClick={()=>{setSelectMode((v)=>!v);setSelected(new Set());setPreview(false)}}>{selectMode?t('Done selecting','Завершить выбор'):t('Select tiles','Выбрать плитки')}</button>{selectMode&&<><strong>{t('Selected','Выбрано')}: {selected.size}</strong><label>{t('Group','Группа')}<select value={bulk.group} onChange={(e)=>setBulk({...bulk,group:e.target.value})}><option value="">{t('No group','Без группы')}</option>{profile.groups.map((g)=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>{t('Add tag','Добавить тег')}<input value={bulk.tag} onChange={(e)=>setBulk({...bulk,tag:e.target.value})}/></label><label>{t('Background','Фон')}<input aria-label="Bulk background" type="text" inputMode="text" maxLength={7} pattern="#[0-9a-fA-F]{6}" value={bulk.fill} onChange={(e)=>setBulk({...bulk,fill:e.target.value})}/></label><label>{t('Border','Рамка')}<input aria-label="Bulk border" type="color" value={bulk.border} onChange={(e)=>setBulk({...bulk,border:e.target.value})}/></label><button disabled={!selected.size} onClick={()=>setPreview((v)=>!v)}>{preview?t('Cancel preview','Отменить просмотр'):t('Preview','Предпросмотр')}</button>{preview&&<button className="primary" onClick={()=>{bulkApply([...selected],bulk);setPreview(false);setSelected(new Set());setSelectMode(false)}}>{t('Apply to','Применить к')} {selected.size}</button>}</>}</div>}
       {layout === 'compact' ? compactEntries.map(({kind,item}) => kind === 'tile' ? (visible(item as Tile) ? tileView(item as Tile) : null) : groupView(item as Group)) : <>
       {(tileGroups.get(undefined) ?? []).filter(visible).map((t) => tileView(t))}
-      {(profile.showGroups ? profile.groups : []).map((g) => {
-        const members = tileGroups.get(g.id) ?? []
-        const tiles = focus ? members.filter(visible) : members
-        if (focus && !tiles.length) return null
-        return (
-          <section
-            className="group"
-            key={g.id}
-            style={{
-              ...colors(g.style),
-              ...sizingStyle(g.sizing),
-              ...(layout === 'free' ? styleFor(g.pos) : {}),
-            }}
-            onDragOver={dragover}
-            onDrop={(e) => drop(e, g.id, g.id, 'group')}
-            onDragEnd={() => setDrag(undefined)}
-          >
-            <header className="panel-head">
-              <h2
-                draggable={edit}
-                onDragStart={(e) => lift(e, { type: 'group', id: g.id })}
-              >
-                {g.name === 'Tools' ? t('Tools', 'Инструменты') : g.name}
-              </h2>
-              <div className="button-row">
-                {members.some((tile) => tile.url) && (
-                  <button onClick={() => openSet(g)}>
-                    {t('Open tab set', 'Открыть набор вкладок')}
-                  </button>
-                )}
-                {g.note && (
-                  <button onClick={() => note(g.note!)}>
-                    {t('Note', 'Заметка')}
-                  </button>
-                )}
-                <button
-                  aria-expanded={!g.collapsed}
-                  aria-label={
-                    g.collapsed
-                      ? t('Expand group', 'Развернуть группу')
-                      : t('Collapse group', 'Свернуть группу')
-                  }
-                  onClick={() =>
-                    update((p) => {
-                      const entry = p.groups.find((v) => v.id === g.id)
-                      if (entry) entry.collapsed = !entry.collapsed
-                    })
-                  }
-                >
-                  {g.collapsed ? '+' : '−'}
-                </button>
-                {edit && (
-                  <button onClick={() => editGroup(g)}>
-                    {t('Edit', 'Изменить')}
-                  </button>
-                )}
-              </div>
-            </header>
-            {edit && position(g, 'group')}
-            {(!g.collapsed || focus) && (
-              <div className="group-items">
-                {tiles.map((t) => tileView(t, g))}
-              </div>
-            )}
-          </section>
-        )
-      })}</>}
+      {profile.groups.map(groupView)}
+      </>}
       {edit && (
         <div
           className="drop-zone"

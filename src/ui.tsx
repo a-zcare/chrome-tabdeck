@@ -1,3 +1,4 @@
+import { ControlIcon } from './control-icons'
 import {
   createContext,
   useContext,
@@ -63,8 +64,8 @@ export function Modal({
     >
       <div className="panel-head">
         <div className="panel-title-stack"><h2>{title}</h2>{subtitle && <small className="muted">{subtitle}</small>}</div>
-        <button autoFocus onClick={close} aria-label={t('Close', 'Закрыть')}>
-          ×
+        <button autoFocus type="button" className="quiet-icon" onClick={close} aria-label={t('Close', 'Закрыть')} title={t('Close', 'Закрыть')}>
+          <ControlIcon name="close" />
         </button>
       </div>
       {children}
@@ -121,6 +122,7 @@ export function Options<T extends string>({
   )
 }
 const optionNames: Record<string, string> = {
+  day: 'Day', week: 'Week', month: 'Month',
   auto: 'Detect automatically',
   URLs: 'Pasted links',
   skip: 'Skip',
@@ -179,7 +181,7 @@ const translations: Record<string, string> = {
   both: 'Оставить обе',
   update: 'Обновить существующую',
 }
-export function useImage(image: Tile['image'], preview?: Blob) {
+export function useImage(image: Tile['image'], preview?: Blob, fallbackWidth = 512) {
   const [url, set] = useState('')
   const key = image && 'local' in image ? image.local : undefined
   useEffect(() => {
@@ -205,11 +207,15 @@ export function useImage(image: Tile['image'], preview?: Blob) {
       if (url) URL.revokeObjectURL(url)
     }
   }, [key, preview])
-  return preview || key
-    ? url
-    : image && 'gallery' in image
-      ? 'gallery/' + image.gallery
-      : ''
+  if (preview || key) return { src: url || undefined }
+  if (!image || !('gallery' in image)) return {}
+  const name = image.gallery
+  const src = 'gallery/' + name
+  return {
+    src,
+    srcSet: `gallery/96/${name} 96w, gallery/256/${name} 256w, ${src} 512w`,
+    sizes: `auto, ${fallbackWidth}px`,
+  }
 }
 function useVisibleArtwork() {
   const ref = useRef<HTMLSpanElement>(null)
@@ -246,7 +252,7 @@ export function Cover({ tile, preview }: { tile: Tile; preview?: Blob }) {
 }
 function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
   const { ref, visible } = useVisibleArtwork()
-  const url = useImage(
+  const picture = useImage(
     visible ? tile.image : undefined,
     visible ? preview : undefined,
   )
@@ -257,10 +263,10 @@ function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
       style={colors(tile.style)}
     >
       <span className="picture">
-        {url ? (
+        {picture.src ? (
           <img
             loading="lazy"
-            src={url}
+            {...picture}
             draggable={false}
             alt=""
             style={{
@@ -272,7 +278,7 @@ function LegacyCover({ tile, preview }: { tile: Tile; preview?: Blob }) {
           <span aria-hidden="true">{tile.title.slice(0, 2).toUpperCase()}</span>
         )}
       </span>
-      <span className="tile-label">{tile.caption ?? tile.title}</span>
+      <span className="tile-label"><span className="tile-label-text">{tile.caption ?? tile.title}</span></span>
     </span>
   )
 }
@@ -338,9 +344,9 @@ function LayeredCover({
         hidden={!background.visible}
         style={{ background: under }}
       >
-        {back && (
+        {back.src && (
           <img
-            src={back}
+            {...back}
             loading="lazy"
             alt=""
             draggable={false}
@@ -360,8 +366,8 @@ function LayeredCover({
               className="icon-mask"
               style={{ maskImage: `url(${asset})` }}
             />
-          ) : asset || front ? (
-            <img src={asset || front} loading="lazy" alt="" draggable={false} />
+          ) : asset || front.src ? (
+            <img {...(asset ? { src: asset } : front)} loading="lazy" alt="" draggable={false} />
           ) : (
             <span
               style={{

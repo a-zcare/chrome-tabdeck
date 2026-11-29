@@ -1,4 +1,4 @@
-import { deckSchema, defaults, migrateLegacyQuickLinks, type Deck } from './model'
+import { deckSchema, defaults, migrateLegacyQuickLinks, omniboxSourcesSchema, type Deck } from './model'
 
 const storageKey = 'deck'
 let preview = defaults()
@@ -7,10 +7,14 @@ export const extension = Boolean(globalThis.chrome?.storage?.local)
 
 export async function readDeck(): Promise<Deck> {
   if (!extension) return preview
-  const { deck } = await chrome.storage.local.get(storageKey)
+  const { deck, omniboxSources } = await chrome.storage.local.get([storageKey, 'omniboxSources'])
   if (deck === undefined) return defaults()
   const migrated = migrateLegacyQuickLinks(deck)
   const parsed = deckSchema.parse(migrated.value)
+  if (!parsed.preferences.omniboxSources) {
+    const legacy = omniboxSourcesSchema.safeParse(omniboxSources)
+    if (legacy.success) parsed.preferences.omniboxSources = legacy.data
+  }
   if (migrated.migrated) await chrome.storage.local.set({ deck: parsed })
   return parsed
 }
