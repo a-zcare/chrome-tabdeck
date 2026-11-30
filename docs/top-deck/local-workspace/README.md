@@ -6,9 +6,9 @@ Graphite и Paper используют общий набор поверхнос�
 
 | Окно Chromium | До, main 1.0.4 | После, 1.0.6 | Календарь | Настройки |
 | --- | --- | --- | --- | --- |
-| 1440 × 900 | [Вкладка](before-1440.png) | [Вкладка](compact-1440.png) | [Месяц](calendar-1440.png) | [Раскладка](settings-layout-en.png) |
-| 1024 × 768 | [Вкладка](before-1024.png) | [Вкладка](compact-1024.png) | [Месяц](calendar-1024.png) | [Раскладка](settings-layout-1024.png) |
-| 420 × 860 | [Вкладка](before-420.png) | [Вкладка](compact-420.png) | [Месяц](calendar-420.png) | [Раскладка](settings-layout-420.png) |
+| 1440 × 900 | Вкладка | [Вкладка](compact-1440.png) | [Месяц](calendar-1440.png) | [Раскладка](settings-layout-en.png) |
+| 1024 × 768 | Вкладка | [Вкладка](compact-1024.png) | [Месяц](calendar-1024.png) | [Раскладка](settings-layout-1024.png) |
+| 420 × 860 | Вкладка | [Вкладка](compact-420.png) | [Месяц](calendar-420.png) | [Раскладка](settings-layout-420.png) |
 
 [Edit](editing.png) · [Мини-поиск](mini-search.png) · [Дерево Chrome и боковой календарь](calendar-under-bookmarks.png) · [Восстановление ZIP](backup.png) · [Paper](light-theme.png) · [Русская вкладка](workspace-420-ru.png) · [Русские настройки](settings-narrow-ru.png)
 
@@ -36,3 +36,5 @@ TABDECK_BASELINE=1 TABDECK_DIST=/path/to/main/dist TABDECK_SCREENSHOT_DIR=/tmp/t
 ```
 
 Стандартная сборка показывает причину остановки Google до запроса разрешений. Повтор подключения и HTTP 401/403 проверены с подставными ответами. [Ручной сценарий для владельца Google OAuth](../../google-oauth.md#ручная-проверка-106).
+
+Снимки с прежними иллюстрациями обложек удалены из дерева в версии 1.0.8. Они сохраняются в истории git до коммита `a19af49`.

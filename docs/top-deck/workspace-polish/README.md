@@ -6,18 +6,20 @@
 
 | Production-сборка в Chromium | До | После |
 | --- | --- | --- |
-| Вкладка 1440 × 900 | [До](before/compact-1440.png) | [После](after/compact-1440.png) |
-| Вкладка 1024 × 768 | [До](before/compact-1024.png) | [После](after/compact-1024.png) |
-| Вкладка 420 × 860 | [До](before/compact-420.png) | [После](after/compact-420.png) |
-| Раскрытое меню действий | [До](before/workspace-actions.png) | [После](after/workspace-actions.png) |
-| Edit | [До](before/editing.png) | [После](after/editing.png) |
-| Настройки, 1440 px | [До](before/settings-layout-en.png) | [После](after/settings-layout-en.png) |
-| Настройки, 1024 px | [До](before/settings-layout-1024.png) | [После](after/settings-layout-1024.png) |
+| Вкладка 1440 × 900 | До | После |
+| Вкладка 1024 × 768 | До | После |
+| Вкладка 420 × 860 | До | После |
+| Раскрытое меню действий | До | После |
+| Edit | До | После |
+| Настройки, 1440 px | До | После |
+| Настройки, 1024 px | До | После |
 | Настройки, 420 px, русский | [До](before/settings-narrow-ru.png) | [После](after/settings-narrow-ru.png) |
 | Календарь под закладками | [До](before/calendar-under-bookmarks.png) | [После](after/calendar-under-bookmarks.png) |
-| Paper | [До](before/light-theme.png) | [После](after/light-theme.png) |
-| Paper, 420 px, русский | [До](before/workspace-420-ru.png) | [После](after/workspace-420-ru.png) |
+| Paper | До | После |
+| Paper, 420 px, русский | До | После |
 
 Снимки сняты с предыдущего коммита PR #17 (`c3eb9f1`) и обновлённой сборки. В обоих случаях использованы одним скриптом одинаковые группы, обложки, вложенное дерево Chrome, заметка, события и размеры плиток. Ширина в таблице соответствует окну проверки, некоторые снимки показывают всю прокручиваемую страницу.
 
 `npm test` проверяет модель данных и архивы. `npm run package` собирает ZIP и SHA-256. `TABDECK_LIVE_HOLIDAYS=1 npm run test:browser` запускает браузерные сценарии с проверкой одной шестерёнки, открытия панелей и возврата фокуса. Повторное подключение Google проверяется на подставных API-ответах. [Ручной сценарий для OAuth-сборки](../../google-oauth.md#ручная-проверка-106).
+
+Снимки с прежними иллюстрациями обложек удалены из дерева в версии 1.0.8. Они сохраняются в истории git до коммита `a19af49`.
