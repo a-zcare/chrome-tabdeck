@@ -1,6 +1,6 @@
 {
   "name": "top-deck",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Custom Chrome new tab with visual bookmarks, notes, unified search, and Google Calendar.",
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
