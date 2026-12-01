@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { exportCalendar, localCalendarEntries, prepareCalendarFile } from '../src/local-calendar'
 import { birthdayDate, localDay, midnight, viewRange } from '../src/dates'
 import { deckSchema, defaults, makeTemplate, migrateLegacyQuickLinks } from '../src/model'
-import { backup, parseBackup, parseNight } from '../src/transfer'
+import { artwork, backup, parseBackup, parseNight } from '../src/transfer'
 import {
   blankGoogle,
   calendarEntries,
@@ -153,6 +153,32 @@ test('nightTab shape, order, local images and unsupported URLs', () => {
   assert.deepEqual(result.tiles[0].image, { gallery: 'github.webp' })
   assert.equal(result.issues.length, 2)
   assert.throws(() => parseNight({ nightTab: true, bookmark: [{}] }))
+})
+
+test('nightTab maps only known artwork from verified GitHub repositories', () => {
+  assert.deepEqual(
+    artwork('https://raw.githubusercontent.com/a-zcare/chrome-tabdeck/main/public/gallery/github.webp'),
+    { gallery: 'github.webp' },
+  )
+  assert.deepEqual(
+    artwork('https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/github.webp'),
+    { gallery: 'github.webp' },
+  )
+  assert.equal(artwork('https://raw.githubusercontent.com/a-zcare/chrome-tabdeck/main/public/gallery/qwen.webp'), undefined)
+  assert.equal(artwork('https://raw.githubusercontent.com/unrelated/chrome-tabdeck/main/public/gallery/github.webp'), undefined)
+  const missing = parseNight({
+    nightTab: true,
+    bookmark: [{ name: { text: 'Missing image' }, items: [{
+      url: 'https://test.example/',
+      display: { visual: { image: {
+        url: 'https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/qdrant.webp',
+      } } },
+    }] }],
+  })
+  assert.equal(missing.tiles.length, 1)
+  assert.equal(missing.tiles[0].image, undefined)
+  assert.equal(missing.issues.length, 1)
+  assert.deepEqual(missing.external, {})
 })
 
 test('archive excludes optional private data and rejects damaged bytes', async () => {
