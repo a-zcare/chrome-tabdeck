@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'public' / 'gallery'
-FONT = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+FONT = next((arg for arg in sys.argv[1:] if arg != '--force'), '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
 LABELS = {
     'GCP': 'GCP', 'GeminiApi': 'Gemini API', 'TMDB': 'TMDB', 'aider': 'Aider',
     'antigravity': 'Antigravity', 'azcare': 'A-Z Care', 'azella': 'Azella', 'canva': 'Canva',
