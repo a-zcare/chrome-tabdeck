@@ -185,13 +185,16 @@ const night = z
 export function artwork(value: string) {
   try {
     const url = new URL(value)
+    // Accept only artwork hosted in our archived collection or active gallery.
+    // In particular, do not treat unrelated GitHub URLs as trusted gallery assets.
+    const path = url.pathname.toLowerCase()
+    const old = path.includes('/a-zcare/browser-bookmarks/') ||
+      (url.hostname === 'a-zcare.github.io' && path.includes('/browser-bookmarks/'))
+    const current = path.startsWith('/a-zcare/chrome-tabdeck/') &&
+      path.includes('/public/gallery/')
     if (
-      ![
-        'a-zcare.github.io',
-        'raw.githubusercontent.com',
-        'github.com',
-      ].includes(url.hostname) ||
-      !url.pathname.toLowerCase().includes('/browser-bookmarks/')
+      !['a-zcare.github.io', 'raw.githubusercontent.com', 'github.com'].includes(url.hostname) ||
+      !(old || current)
     )
       return
     const name = decodeURIComponent(url.pathname.split('/').pop()!).replace(
@@ -242,7 +245,10 @@ export function parseNight(input: unknown) {
         tile.image = artwork(image)
         if (!tile.image) {
           issues.push(title + ' — image')
-          if (safeURL(image)) external[tile.id] = image
+          // Do not preserve broken links to the old artwork repository.
+          // Missing assets remain unassigned and are listed in issues.
+          const archived = image.includes('/a-zcare/browser-bookmarks/')
+          if (safeURL(image) && !archived) external[tile.id] = image
         }
       }
       if (itemLink.shape?.wide) {
