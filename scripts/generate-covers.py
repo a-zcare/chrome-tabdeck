@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Generate Top Deck's own gallery covers (no third-party artwork or logos).
+"""Regenerate placeholder gallery covers (overwrites original illustrated artwork).
 
 Each cover is a deterministic gradient with a geometric accent and the
 service name set in DejaVu Sans. Output keeps the existing file names so saved
 tiles that reference `gallery/<name>.webp` keep working.
 
-Usage: python3 scripts/generate-covers.py [font.ttf]
+Usage: python3 scripts/generate-covers.py --force
+This replaces original artwork with basic generated placeholder covers.
 Requires Pillow with WebP support.
 """
 import colorsys, hashlib, json, sys
@@ -14,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'public' / 'gallery'
-FONT = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+FONT = next((arg for arg in sys.argv[1:] if arg != '--force'), '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
 LABELS = {
     'GCP': 'GCP', 'GeminiApi': 'Gemini API', 'TMDB': 'TMDB', 'aider': 'Aider',
     'antigravity': 'Antigravity', 'azcare': 'A-Z Care', 'azella': 'Azella', 'canva': 'Canva',
@@ -26,6 +27,8 @@ LABELS = {
     'hetzner': 'Hetzner', 'linkedin': 'LinkedIn', 'mkdocs': 'MkDocs', 'n8n': 'n8n', 'ollama': 'Ollama',
     'openclaw': 'OpenClaw', 'opencode-ai': 'opencode', 'opentofu': 'OpenTofu',
     'perplexity': 'Perplexity', 'redhat': 'Red Hat', 'replit': 'Replit', 'roadmap': 'Roadmap',
+    'comfyui': 'ComfyUI', 'duckdns': 'DuckDNS', 'ollama-api': 'Ollama API',
+    'open-webui': 'Open WebUI', 'qdrant': 'Qdrant', 'searxng': 'SearXNG',
     'seasonvar': 'Seasonvar', 'ss': 'SS', 'youtube': 'YouTube', 'youtubemusic': 'YouTube Music',
 }
 SIZES = [(512, 373, 80, ''), (256, 186, 78, '256'), (96, 70, 75, '96')]
@@ -71,6 +74,9 @@ def cover(name, label):
 
 
 def main():
+    if '--force' not in sys.argv:
+        print('Refusing to overwrite original illustrated bookmark artwork. Use --force to replace it with placeholder covers.')
+        sys.exit(1)
     names = json.loads((ROOT / 'src' / 'gallery.json').read_text())
     for file in names:
         stem = file.removesuffix('.webp')
