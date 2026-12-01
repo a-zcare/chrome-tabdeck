@@ -38,7 +38,7 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "lucide-static": "^1.79.0",
+    "lucide-static": "^1.83.0",
     "simple-icons": "^16.38.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
