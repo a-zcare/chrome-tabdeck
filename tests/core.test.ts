@@ -166,19 +166,30 @@ test('nightTab maps only known artwork from verified GitHub repositories', () =>
   )
   assert.equal(artwork('https://raw.githubusercontent.com/a-zcare/chrome-tabdeck/main/public/gallery/qwen.webp'), undefined)
   assert.equal(artwork('https://raw.githubusercontent.com/unrelated/chrome-tabdeck/main/public/gallery/github.webp'), undefined)
+  assert.deepEqual(
+    artwork('https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/qdrant.webp'),
+    { gallery: 'qdrant.webp' },
+  )
+
+  const externalUrl = 'https://example.com/a-zcare/browser-bookmarks/main/github.webp'
   const missing = parseNight({
     nightTab: true,
-    bookmark: [{ name: { text: 'Missing image' }, items: [{
-      url: 'https://test.example/',
-      display: { visual: { image: {
-        url: 'https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/qdrant.webp',
-      } } },
-    }] }],
+    bookmark: [{
+      name: { text: 'Image sources' },
+      items: [
+        'https://raw.githubusercontent.com/a-zcare/browser-bookmarks/main/unlisted-test-only.webp',
+        'https://a-zcare.github.io/browser-bookmarks/unlisted-test-only.webp',
+        externalUrl,
+      ].map((url) => ({
+        url: 'https://test.example/',
+        display: { visual: { image: { url } } },
+      })),
+    }],
   })
-  assert.equal(missing.tiles.length, 1)
-  assert.equal(missing.tiles[0].image, undefined)
-  assert.equal(missing.issues.length, 1)
-  assert.deepEqual(missing.external, {})
+  assert.equal(missing.tiles.length, 3)
+  assert.ok(missing.tiles.every((tile) => tile.image === undefined))
+  assert.equal(missing.issues.length, 3)
+  assert.deepEqual(missing.external, { [missing.tiles[2].id]: externalUrl })
 })
 
 test('archive excludes optional private data and rejects damaged bytes', async () => {
