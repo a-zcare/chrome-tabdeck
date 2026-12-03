@@ -97,6 +97,13 @@ Chrome не принимает уменьшение номера версии у
 
 Кнопки **Импорт .ics** и **Экспорт .ics** работают с событиями, включая повторяющиеся события из iCalendar 2.0. Создание, просмотр и обмен файлами доступны офлайн. ZIP резервной копии используется для полного рабочего пространства.
 
+## nightTab artwork import
+
+Matching artwork from the archived A-Z collection is restored from Top Deck’s
+bundled gallery. The import preview lists archived images that have no local
+match and leaves their tiles intact. Review third-party image URLs separately
+in the preview.
+
 ## Google Calendar и праздники
 
 Стандартный ZIP готов для локальной установки. Для подключения аккаунта соберите пакет с OAuth Client ID и публичным ключом, зарегистрированными владельцем. Затем откройте **Настройки → Календарь**, нажмите **Подключить Google**, отметьте календари, задайте цвета и обновите данные. [Настройка Google Cloud, стабильного ID и сборки](docs/google-oauth.md)

@@ -182,32 +182,31 @@ const night = z
     ),
   })
   .refine((value) => value.nightTab || value.nighttab)
-export function artwork(value: string) {
+function importedArtwork(value: string) {
+  let archived = false
   try {
     const url = new URL(value)
-    // Accept only artwork hosted in our archived collection or active gallery.
-    // In particular, do not treat unrelated GitHub URLs as trusted gallery assets.
     const path = url.pathname.toLowerCase()
-    const old = path.includes('/a-zcare/browser-bookmarks/') ||
-      (url.hostname === 'a-zcare.github.io' && path.includes('/browser-bookmarks/'))
-    const current = path.startsWith('/a-zcare/chrome-tabdeck/') &&
-      path.includes('/public/gallery/')
-    if (
-      !['a-zcare.github.io', 'raw.githubusercontent.com', 'github.com'].includes(url.hostname) ||
-      !(old || current)
-    )
-      return
-    const name = decodeURIComponent(url.pathname.split('/').pop()!).replace(
-      /\.png$/i,
-      '.webp',
-    )
-    const match = gallery.find(
-      (entry) => entry.toLowerCase() === name.toLowerCase(),
-    )
-    if (match) return { gallery: match }
+    const github = url.hostname === 'raw.githubusercontent.com' || url.hostname === 'github.com'
+    if (url.protocol === 'https:') {
+      archived = (github && path.startsWith('/a-zcare/browser-bookmarks/')) ||
+        (url.hostname === 'a-zcare.github.io' && path.startsWith('/browser-bookmarks/'))
+      const current = github && path.startsWith('/a-zcare/chrome-tabdeck/') &&
+        path.includes('/public/gallery/')
+      if (archived || current) {
+        const name = decodeURIComponent(url.pathname.split('/').pop()!).replace(/\.png$/i, '.webp')
+        const match = gallery.find((entry) => entry.toLowerCase() === name.toLowerCase())
+        if (match) return { image: { gallery: match }, archived }
+      }
+    }
   } catch {
     /* Invalid image URL is reported in preview. */
   }
+  return { archived }
+}
+
+export function artwork(value: string) {
+  return importedArtwork(value).image
 }
 export function parseNight(input: unknown) {
   const data = night.parse(input)
@@ -242,13 +241,11 @@ export function parseNight(input: unknown) {
         (itemLink.background?.show && itemLink.background.image?.url) ||
         itemLink.display?.visual?.image?.url
       if (image) {
-        tile.image = artwork(image)
+        const imported = importedArtwork(image)
+        tile.image = imported.image
         if (!tile.image) {
           issues.push(title + ' — image')
-          // Do not preserve broken links to the old artwork repository.
-          // Missing assets remain unassigned and are listed in issues.
-          const archived = image.includes('/a-zcare/browser-bookmarks/')
-          if (safeURL(image) && !archived) external[tile.id] = image
+          if (safeURL(image) && !imported.archived) external[tile.id] = image
         }
       }
       if (itemLink.shape?.wide) {
