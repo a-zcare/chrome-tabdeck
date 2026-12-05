@@ -38,7 +38,10 @@ try {
   await page.waitForSelector('.workspace .tile')
   console.log('workspace ready')
   const setup = page.getByRole('button', { name: 'Skip setup' })
-  if (await setup.isVisible().catch(() => false)) await setup.click()
+  if (await setup.isVisible().catch(() => false)) {
+    await page.screenshot({ path: join(out, 'first-run.png') })
+    await setup.click()
+  }
   await page.evaluate(async (expanded) => {
     const { deck } = await chrome.storage.local.get('deck')
     const p = deck.profiles.find((entry) => entry.id === 'work')
@@ -60,8 +63,8 @@ try {
     deck.birthdays.push({ id: 'visual-birthday', name: 'Alex Rivera', month, day, remind: false, own: false })
     deck.notes.push({
       id: 'visual-note',
-      title: 'Подготовка материалов к следующей встрече команды',
-      body: 'Собрать вопросы и открыть проект в Figma.',
+      title: 'Design review notes',
+      body: 'Collect questions before opening the project in Figma.',
       tags: ['research'],
     })
     for (const [index, [title, url, image]] of extras.entries())
@@ -90,6 +93,8 @@ try {
   await page.screenshot({ path: join(out, 'compact-1440.png'), fullPage: true })
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.screenshot({ path: join(out, 'compact-1024.png'), fullPage: true })
+  await page.setViewportSize({ width: 768, height: 900 })
+  await page.screenshot({ path: join(out, 'compact-768.png'), fullPage: true })
   await page.setViewportSize({ width: 420, height: 860 })
   await page.screenshot({ path: join(out, 'compact-420.png'), fullPage: true })
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -135,6 +140,10 @@ try {
     await search.fill('github')
     await page.waitForSelector('.search-result')
     await page.screenshot({ path: join(out, 'mini-search.png'), fullPage: true })
+    await search.fill('design')
+    await page.getByRole('option', { name: /Design review notes/ }).waitFor()
+    await page.getByRole('option', { name: /Design review.*Calendar events/ }).waitFor()
+    await page.screenshot({ path: join(out, 'mixed-search.png') })
     await page.keyboard.press('Escape')
     await search.fill('')
     await page.getByRole('switch', { name: 'Edit workspace' }).click()

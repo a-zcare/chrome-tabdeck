@@ -9,6 +9,7 @@ import { mkdtemp, rm, readFile, writeFile, cp, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { unzipSync } from 'fflate'
+import type { Deck } from '../src/model'
 
 let root: string
 let context: BrowserContext
@@ -41,8 +42,8 @@ async function launch(profileDirectory = 'profile') {
   await page.goto(origin + '/index.html')
 }
 test.beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'tabdeck-e2e-'))
-  await cp(resolve('dist'), join(root, 'extension'), { recursive: true })
+  root = await mkdtemp(join(process.env.TABDECK_TEST_TMP ?? tmpdir(), 'tabdeck-e2e-'))
+  await cp(resolve(process.env.TABDECK_DIST ?? 'dist'), join(root, 'extension'), { recursive: true })
   if (
     test.info().title.startsWith('real Chrome bookmark') ||
     test.info().title.startsWith('live holiday') ||
@@ -301,8 +302,12 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
   const worker = context
     .serviceWorkers()
     .find((w) => w.url().startsWith(origin))!
-  const folderId = await worker.evaluate(async () => {
+  const { folderId, parentTitle } = await worker.evaluate(async () => {
+    const [root] = await chrome.bookmarks.getTree()
+    const parent = root.children?.[0]
+    if (!parent) throw new Error('Chrome did not initialize a bookmarks folder')
     const folder = await chrome.bookmarks.create({
+      parentId: parent.id,
       title: 'TabDeck fixture folder',
     })
     await chrome.bookmarks.create({
@@ -310,7 +315,7 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
       title: 'Bookmark from Chrome',
       url: 'https://example.net/tabdeck-fixture',
     })
-    return folder.id
+    return { folderId: folder.id, parentTitle: parent.title }
   })
   const bookmarks = page.getByRole('complementary', { name: 'Bookmarks' })
   await bookmarks
@@ -327,8 +332,8 @@ test('real Chrome bookmark tree with permission granted in the isolated test pac
   ).toBeVisible()
   await page.keyboard.press('Escape')
   await bookmarks.getByPlaceholder('Search bookmarks').fill('')
-  const other = bookmarks.getByRole('button', { name: 'Other bookmarks' })
-  if (await other.count() && await other.getAttribute('aria-expanded') === 'false') await other.click()
+  const parent = bookmarks.getByRole('button', { name: parentTitle, exact: true })
+  if (await parent.getAttribute('aria-expanded') === 'false') await parent.click()
   const folder = bookmarks.getByRole('button', { name: 'TabDeck fixture folder' })
   await folder.click()
   const link = bookmarks.getByRole('link', { name: 'Bookmark from Chrome' })
@@ -1178,6 +1183,40 @@ test('mini search opens from the keyboard and the calendar scope groups calendar
   await expect(page.getByRole('option', { name: /GitHub/ })).toHaveCount(0)
   await scope.selectOption('tiles')
   await expect(page.getByRole('option', { name: /GitHub/ })).toBeVisible()
+})
+
+test('search identifies renamed profiles and scrolls the keyboard selection into view', async () => {
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await page.evaluate(async () => {
+    const stored = await chrome.storage.local.get('deck')
+    const deck = stored.deck as Deck
+    const profile = deck.profiles.find((item) => item.id === deck.active)!
+    profile.name = 'Studio'
+    profile.groups[0].name = 'Reference group'
+    const template = profile.tiles[0]
+    profile.tiles.push(...Array.from({ length: 28 }, (_, index) => ({
+      ...template,
+      id: 'selection-' + index,
+      title: 'Search fixture ' + index,
+      url: 'https://example.test/' + index,
+      group: profile.groups[0].id,
+    })))
+    await chrome.storage.local.set({ deck })
+  })
+  await page.reload()
+  const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await search.fill('Search fixture')
+  const results = page.getByRole('listbox', { name: 'Search results' })
+  await page.getByLabel('Search source', { exact: true }).selectOption('tiles')
+  await search.focus()
+  await expect(results.getByText('Studio · Reference group').first()).toBeVisible()
+  await search.press('ArrowUp')
+  const selected = results.getByRole('option', { selected: true })
+  await expect(selected).toBeInViewport()
+  await expect.poll(() => page.locator('.search-pop').evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await search.press('ArrowDown')
+  await expect(results.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(results.getByRole('option').first()).toBeInViewport()
 })
 
 test('standard ZIP explains the owner OAuth prerequisite', async () => {
