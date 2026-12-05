@@ -1099,11 +1099,12 @@ form footer {
 .agenda { margin: 4px 0; gap: 5px; }
 .agenda li { font-size: 11px; padding: 6px 8px; }
 .search-pop { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 16px 36px #0006; }
-.search-result { display: grid; grid-template-columns: 20px minmax(0,1fr) auto; align-items: center; min-height: 36px; gap: 8px; padding: 6px 9px; }
+.search-result { display: grid; grid-template-columns: 20px minmax(0,1fr) minmax(0,auto); align-items: center; min-height: 36px; gap: 2px 8px; padding: 6px 9px; }
 .search-result-icon { display: grid; place-items: center; color: var(--accent); }
 .search-result-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.search-result-type { color: var(--muted); font-size: 10px; white-space: nowrap; }
-.search-result-detail { display: none; }
+.search-result-type,
+.search-result-detail { color: var(--muted); font-size: calc(12px * var(--td-font-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result-detail { grid-column: 2 / -1; }
 .settings-drawer { border-color: var(--line); box-shadow: -18px 0 45px #0003; }
 
 /* Settings readability refresh: shared geometry for Graphite and Paper. */

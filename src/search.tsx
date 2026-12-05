@@ -22,6 +22,7 @@ type Props = {
   className?: string
   deck: Deck;
   profile: Profile;
+  profileName: (profile: Profile) => string;
   setProfile: (id: string) => void;
   data: Awaited<ReturnType<typeof readCalendar>>;
   day: string;
@@ -48,6 +49,7 @@ export function Search({
   className,
   deck,
   profile,
+  profileName,
   setProfile,
   data,
   day,
@@ -178,7 +180,10 @@ export function Search({
             results.push({
               type: 'tiles',
               label: tile.title,
-              detail: `${t("Tile", "Плитка")} · ${{ work: t("Work", "Работа"), study: t("Study", "Учёба"), personal: t("Home", "Дом") }[owner.id] ?? owner.name}${tile.group ? " · " + owner.groups.find((g) => g.id === tile.group)?.name : ""}`,
+              detail: [
+                profileName(owner),
+                owner.groups.find((group) => group.id === tile.group)?.name,
+              ].filter(Boolean).join(" · "),
               url: tile.url || undefined,
               run: () => {
                 if (owner.id !== profile.id) setProfile(owner.id);
@@ -195,7 +200,6 @@ export function Search({
           results.push({
             type: 'notes',
             label: note.title,
-            detail: t("Note", "Заметка"),
             run: () => openNote(note),
           });
     if (show("bookmarks"))
@@ -341,7 +345,8 @@ export function Search({
           role="combobox"
           aria-label={t("Search workspace", "Поиск по рабочему пространству")}
           aria-expanded={expanded}
-          aria-controls={uid}
+          aria-autocomplete="list"
+          aria-controls={expanded ? uid : undefined}
           aria-activedescendant={
             expanded && visible[selection] ? uid + "-" + selection : undefined
           }
@@ -359,16 +364,12 @@ export function Search({
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               setExpanded(true);
-              setSelection((i) =>
-                visible.length
-                  ? i < 0
-                    ? e.key === "ArrowDown"
-                      ? 0
-                      : visible.length - 1
-                    : (i + (e.key === "ArrowDown" ? 1 : -1) + visible.length) %
-                      visible.length
-                  : 0,
-              );
+              if (!visible.length) return;
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              const start = selection < 0 ? (step === 1 ? -1 : 0) : selection;
+              const next = (start + step + visible.length) % visible.length;
+              setSelection(next);
+              document.getElementById(uid + "-" + next)?.scrollIntoView({ block: "nearest" });
             }
             if (e.key === "Enter" && expanded) {
               e.preventDefault();
@@ -663,12 +664,13 @@ export function Search({
               {t("Commands mode", "Режим команд")} · {sourceNames(["commands"])}
             </p>
           )}
-          <div role="listbox" id={uid}>
+          <div role="listbox" id={uid} aria-label={t("Search results", "Результаты поиска")}>
             {visible.map((a, i) => (
               <button
                 className="search-result"
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={i === selection}
                 id={uid + "-" + i}
                 key={i}
@@ -676,9 +678,11 @@ export function Search({
                 onClick={() => choose(i)}
               >
                 <span className="search-result-icon" aria-hidden="true">{a.type==='tiles'?'▦':a.type==='bookmarks'?'↗':a.type==='notes'?'▤':a.type==='events'?'◷':a.type==='birthdays'?'♡':a.type==='holidays'?'✳':a.type==='web'?'⌕':'›'}</span>
-                <span className="search-result-title">{a.label}</span>
+                <span className="search-result-title" title={a.label}>{a.label}</span>
                 <small className="search-result-type">{a.type ? a.type==='web'?t('Web','Интернет'):t(...labels[a.type]) : command?t('Command','Команда'):a.detail}</small>
-                <small className="search-result-detail">{a.detail}</small>
+                {a.type && a.detail && (
+                  <small className="search-result-detail" title={a.detail}>{a.detail}</small>
+                )}
               </button>
             ))}
           </div>

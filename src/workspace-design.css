@@ -91,6 +91,17 @@
 }
 .deck-design .top-actions > #top-deck-settings-trigger { color: var(--ink); border-color: transparent; }
 .deck-design .top-actions > .header-add { color: var(--accent); }
+.header-add-label { display: none; }
+@media (min-width: 1025px) {
+  .deck-design .top-actions > .header-add {
+    display: inline-flex;
+    width: auto;
+    gap: 6px;
+    padding-inline: 9px;
+    white-space: nowrap;
+  }
+  .header-add-label { display: inline; }
+}
 .deck-design .top-actions > .edit-switch { margin-inline-end: 3px; border-color: transparent; background: var(--control-rest); }
 .deck-design .top-actions > .edit-switch.is-editing { background: var(--control-pressed); }
 .deck-design .quick-menu { border-radius: 13px; gap: 1px; padding: 6px; }

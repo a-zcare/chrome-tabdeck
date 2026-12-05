@@ -844,6 +844,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
         {showHeaderProfile && <select className="profile-switcher" aria-label={t('Profile','Профиль')} value={profile.id} onChange={(e)=>switchProfile(e.target.value)}>{working.profiles.map((entry)=><option key={entry.id} value={entry.id}>{profileName(entry)}</option>)}</select>}
         {!calendarPage && profile.showClock && <div className="compact-clock" aria-label={datePart({dateStyle:'full'})}>{pref.clock.time && <time dateTime={now.toISOString()}>{datePart({hour:'2-digit',minute:'2-digit',hour12:!pref.hour24})}</time>}<span>{[pref.clock.weekday ? datePart({weekday:'short'}) : '',pref.clock.date ? datePart({day:'numeric'}) : '',pref.clock.month ? datePart({month:'short'}) : ''].filter(Boolean).join(' ')}</span></div>}
         {!calendarPage && <Search className="top-search"
+          profileName={profileName}
               deck={working} profile={profile} setProfile={switchProfile} data={data} day={day}
               bookmarks={links} bookmarksAvailable={bookmarks.allowed}
               openCalendar={() => openCalendar()}
@@ -886,6 +887,7 @@ function Shell({ deck, setDeck, settingsPreview, setSettingsPreview }: { deck: D
           {!calendarPage && <button type="button" className="header-icon header-add" onClick={() => quick()}
             title={t('Add site', 'Добавить сайт')} aria-label={t('Add site', 'Добавить сайт')} aria-haspopup="dialog">
             <ControlIcon name="add" />
+            <span className="header-add-label" aria-hidden="true">{t('Add site', 'Добавить сайт')}</span>
           </button>}
           <button type="button" onClick={() => setQuickMenu((open) => !open)}
             aria-label={t('Workspace actions', 'Действия рабочего пространства')} aria-expanded={quickMenu}
