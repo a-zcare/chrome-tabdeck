@@ -42,7 +42,7 @@
     "simple-icons": "^16.38.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   },
   "private": true
 }
