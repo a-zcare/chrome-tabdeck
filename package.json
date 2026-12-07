@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/chrome": "^0.3.8",
     "@types/node": "^26.6.11",
     "@types/papaparse": "^5.5.2",
